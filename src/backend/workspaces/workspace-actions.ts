@@ -42,6 +42,7 @@ const actionSchema = z.discriminatedUnion('action', [
     view: z.string().trim().max(120).optional(), host: z.string().trim().toLowerCase().max(240).optional(),
   }),
   xAction('disconnect', { id }),
+  xAction('ai-credential-mode', { mode: z.enum(['managed', 'own_key']) }),
   xAction('model-settings', { provider: z.enum(['deepseek','groq']).nullable(), model: z.string().max(60).nullable(), allowPrivate: z.boolean(), allowExport: z.boolean() }),
   xAction('grants', { run: id }),
   xAction('grant', { run: id, email, revoke: z.boolean().default(false) }),
@@ -220,6 +221,14 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
     case 'disconnect':
       await rows('DELETE FROM connections WHERE workspace_id=$1 AND id=$2 AND (owner_id=$3 OR ($4 AND owner_id IS NULL))',
         [ws, action.id, user.id, workspace.role === 'admin']);
+      return { ok: true };
+    case 'ai-credential-mode':
+      // Admins choose Cookin-provided AI or their own key. Approval and suspension stay operator-owned.
+      requireAdmin(workspace);
+      await rows(
+        'INSERT INTO workspace_ai_access (workspace_id, credential_mode, updated_by) VALUES ($1,$2,$3) ' +
+        'ON CONFLICT (workspace_id) DO UPDATE SET credential_mode=EXCLUDED.credential_mode, updated_by=EXCLUDED.updated_by, updated_at=now()',
+        [ws, action.mode, user.id]);
       return { ok: true };
     case 'model-settings':
       requireAdmin(workspace);

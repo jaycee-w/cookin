@@ -1,10 +1,27 @@
 import { ZodError } from 'zod';
 import { id } from '@/shared/decision-schema';
 import { chatTurnRequest } from '@/shared/simulate-chat';
-import type { ChatStreamEvent } from '@/shared/chat-stream';
+import type { ChatErrorEvent, ChatStreamEvent } from '@/shared/chat-stream';
 import { simulateChat } from '@/backend/decisions/simulate-chat';
+import { AiError } from '@/backend/models/ai-errors';
+import { readBoundedText } from '@/backend/infrastructure/bounded-body';
 import { CookinError, getWorkspace, verifyOrigin, workspaceIdentity } from '@/backend/workspaces/workspace-access';
 
+const requestLimit = 256_000;
+
+/** Public error shape shared by the JSON response and the NDJSON `error` event. */
+function errorBody(error: unknown): Omit<ChatErrorEvent, 'type'> {
+  if (error instanceof AiError) return { message: error.message, code: error.code, retry: error.retry, retryAt: error.retryAt };
+  if (error instanceof CookinError) return { message: error.message };
+  if (error instanceof ZodError || error instanceof SyntaxError) return { message: 'This reply or draft is outside the accepted size or range.' };
+  return { message: 'Cookin’ could not finish this response. Your draft has not changed.' };
+}
+
+/**
+ * POST /api/workspaces/:id/chat — one Simulate conversation turn.
+ * With `Accept: application/x-ndjson` the turn streams progress, reply text and
+ * a final `complete` or `error` event; otherwise a single JSON body is returned.
+ */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     verifyOrigin(request);
@@ -13,9 +30,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!user) throw new CookinError('Sign in to continue.', 401);
     const workspace = await getWorkspace(workspaceId, user);
     if (!workspace) throw new CookinError('Workspace not found.', 404);
-    const body = await request.text();
-    if (Buffer.byteLength(body) > 256000) throw new CookinError('This request exceeds the size limit.', 413);
-    const input = chatTurnRequest.parse(JSON.parse(body));
+    const input = chatTurnRequest.parse(JSON.parse(await readBoundedText(request, requestLimit)));
+
     if (request.headers.get('accept')?.includes('application/x-ndjson')) {
       const abort = new AbortController();
       const signal = AbortSignal.any([request.signal, abort.signal]);
@@ -26,10 +42,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           const emit = (event: ChatStreamEvent) => { if (!closed) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n')); };
           const heartbeat = setInterval(() => emit({ type: 'heartbeat' }), 10000);
           try {
-            const turn = await simulateChat(workspace, input, signal, emit);
+            const turn = await simulateChat(workspace, input, { actorId: user.id, signal, onEvent: emit });
             if (!signal.aborted) emit({ type: 'complete', turn });
           } catch (error) {
-            if (!signal.aborted) emit({ type: 'error', message: error instanceof CookinError ? error.message : 'Cookin’ could not finish this response. Your draft has not changed.' });
+            if (!signal.aborted) emit({ type: 'error', ...errorBody(error) });
           } finally {
             clearInterval(heartbeat);
             if (!closed) { closed = true; controller.close(); }
@@ -40,11 +56,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8',
         'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' } });
     }
-    return Response.json(await simulateChat(workspace, input, request.signal), { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json(await simulateChat(workspace, input, { actorId: user.id, signal: request.signal }),
+      { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     const status = error instanceof CookinError ? error.status : error instanceof ZodError || error instanceof SyntaxError ? 400 : 500;
-    const message = error instanceof CookinError ? error.message : status === 400
-      ? 'This reply or draft is outside the accepted size or range.' : 'Could not complete this conversation turn.';
-    return Response.json({ message }, { status, headers: { 'Cache-Control': 'no-store' } });
+    const body = errorBody(error);
+    return Response.json(status === 500 ? { message: 'Could not complete this conversation turn.' } : body,
+      { status, headers: { 'Cache-Control': 'no-store' } });
   }
 }

@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { workspaceRequest, useTask } from '@/frontend/common/workspace-client';
+import { aiStatusLine } from '@/frontend/common/use-ai-status';
 import type { ChartPreset } from '@/shared/decision-schema';
 import { modelCatalog, type ModelProvider } from '@/shared/model-catalog';
 import type { Workspace } from '@/backend/workspaces/workspace-access';
 import type { Connection } from '@/backend/integrations/provider-connections';
+import type { AiStatus } from '@/backend/models/model-access';
 
 const oauth = ['slack', 'linear', 'notion'] as const;
 const providerNames = {
@@ -14,18 +16,28 @@ const providerNames = {
   datawrapper: 'Datawrapper', youtube: 'YouTube', json: 'HTTPS JSON', postgres: 'PostgreSQL',
 } as const;
 type Provider = keyof typeof providerNames;
+/** Data-source and export credentials. Model keys live in the AI panel. */
+const sourceCredentials = ['datawrapper', 'youtube', 'json', 'postgres'] as const;
+type SourceCredential = typeof sourceCredentials[number];
 
-export function WorkspaceSettings({ workspace, connections, members, preset, userId, chatEnabled = false }: {
+export function WorkspaceSettings({ workspace, connections, members, preset, userId, aiStatus, credentialMode }: {
   workspace: Workspace; connections: Pick<Connection, 'id' | 'provider' | 'label' | 'owner_id'>[];
-  members: { email: string; role: string }[]; preset: ChartPreset; userId: string; chatEnabled?: boolean;
+  members: { email: string; role: string }[]; preset: ChartPreset; userId: string;
+  aiStatus: AiStatus | null; credentialMode: 'managed' | 'own_key';
 }) {
   const router = useRouter();
   const admin = workspace.role === 'admin';
-  const [credential, setCredential] = useState<Provider>('deepseek');
-  const [provider, setProvider] = useState<ModelProvider | ''>(workspace.model_provider === 'mistral' ? '' : workspace.model_provider ?? '');
+  const [credential, setCredential] = useState<SourceCredential>('datawrapper');
+  const [ownKey, setOwnKey] = useState(credentialMode === 'own_key');
+  const [provider, setProvider] = useState<ModelProvider>(workspace.model_provider === 'groq' ? 'groq' : 'deepseek');
   const [chart, setChart] = useState(preset);
   const { task, busy, error, notice, setNotice } = useTask();
   const request = <T,>(value: unknown) => workspaceRequest<T>(workspace.id, value);
+  const modelKeyConnected = connections.some(item => item.provider === provider && !item.owner_id);
+  const currentModel = {
+    provider: workspace.model_provider === 'mistral' ? null : workspace.model_provider,
+    model: workspace.model_provider === 'mistral' ? null : workspace.model_name,
+  };
 
   async function update(value: unknown, message: string) {
     await request(value);
@@ -33,9 +45,54 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
     router.refresh();
   }
 
+  /** Saves the BYOK provider and (optionally) a new key, then switches the workspace to its own key. */
+  async function saveOwnKey(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const key = String(data.get('key') ?? '').trim();
+    if (key) await request({ action: 'save-connection', provider, label: providerNames[provider] + ' key', key });
+    else if (!modelKeyConnected) throw new Error('Enter an API key for ' + providerNames[provider] + '.');
+    await request({ action: 'model-settings', provider, model: modelCatalog[provider].id,
+      allowPrivate: workspace.private_model_approved && provider === 'groq', allowExport: workspace.datawrapper_approved });
+    await update({ action: 'ai-credential-mode', mode: 'own_key' }, 'This workspace now uses its own model key.');
+    form.reset();
+  }
+
   return <div className="stack">
     {notice && <p className="notice" role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
+
+    {!workspace.demo && <section id="ai" className="panel stack">
+      <div className="section-heading"><h2>AI</h2>
+        <span className="inline-label">{aiStatus?.source === 'cookin' ? 'Provided by Cookin' : aiStatus?.source === 'workspace' ? 'Own key' : 'Unavailable'}</span></div>
+      <p>{aiStatusLine(aiStatus) ?? 'Checking AI availability…'}</p>
+      <p className="caption">Cookin pays for and limits model usage for team workspaces. Each file’s “Allow model analysis” setting still decides what the model sees.</p>
+      {admin && <details open={ownKey}>
+        <summary>Use your own API key (advanced)</summary>
+        <div className="stack top-gap">
+          <label className="checkbox"><input type="checkbox" checked={ownKey} disabled={busy} onChange={event => {
+            const next = event.target.checked;
+            setOwnKey(next);
+            if (!next && credentialMode === 'own_key') {
+              void task(() => update({ action: 'ai-credential-mode', mode: 'managed' }, 'This workspace now uses Cookin-provided AI.'));
+            }
+          }} /> Bill AI to our own model account instead of Cookin</label>
+          {ownKey && <form className="stack" onSubmit={event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            void task(() => saveOwnKey(form));
+          }}>
+            <label>Provider<select value={provider} onChange={event => setProvider(event.target.value as ModelProvider)}>
+              <option value="deepseek">DeepSeek</option><option value="groq">Groq · GPT-OSS 120B</option>
+            </select></label>
+            <label>{modelKeyConnected ? 'Replace API key (optional)' : 'API key'}
+              <input name="key" type="password" autoComplete="new-password" maxLength={4000} required={!modelKeyConnected} /></label>
+            <p className="caption">Keys are encrypted and never shown again. Cookin does not fall back to its own account if this key fails.</p>
+            <div><button className="button outline" disabled={busy}>Use this key</button></div>
+          </form>}
+        </div>
+      </details>}
+    </section>}
+
     {!workspace.demo && <div className="content-grid">
       <section className="panel stack"><h2>Team members</h2>
         <ul className="workspace-list">{members.map(member => <li key={member.email}>
@@ -67,16 +124,20 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
           <div className="section-heading"><span>{providerNames[item.provider as Provider]} · {item.label}</span>
             {(item.owner_id === userId || (admin && !item.owner_id)) && <button className="plain" disabled={busy}
               onClick={() => void task(() => update({ action: 'disconnect', id: item.id }, 'Connection removed.'))}>Disconnect</button>}</div>
-        </li>)}</ul> : <p className="muted">Connect a service to import evidence, share reports, or configure a watch.</p>}
+        </li>)}</ul> : <p className="muted">Connect a service to import evidence, share reports, or follow a source.</p>}
         {admin && <form className="stack" onSubmit={event => {
           event.preventDefault();
           const form = event.currentTarget;
           const data = new FormData(form);
-          void task(async () => { await update({ action: 'save-connection', provider: credential, label: data.get('label'), key: data.get('key'), view: data.get('view') || undefined, host: data.get('host') || undefined }, 'Credential saved.'); form.reset(); });
+          void task(async () => {
+            await update({ action: 'save-connection', provider: credential, label: data.get('label'), key: data.get('key'),
+              view: data.get('view') || undefined, host: data.get('host') || undefined }, 'Credential saved.');
+            form.reset();
+          });
         }}>
           <hr />
-          <label>Credential type<select value={credential} onChange={event => setCredential(event.target.value as Provider)}>
-            {(['deepseek','groq','datawrapper','youtube','json','postgres'] as const).map(name => <option key={name} value={name}>{providerNames[name]}</option>)}
+          <label>Credential type<select value={credential} onChange={event => setCredential(event.target.value as SourceCredential)}>
+            {sourceCredentials.map(name => <option key={name} value={name}>{providerNames[name]}</option>)}
           </select></label>
           <label>Connection label<input required name="label" maxLength={100} placeholder={providerNames[credential]} /></label>
           <label>{credential === 'postgres' ? 'Read-only connection URL' : 'API key or token'}
@@ -87,27 +148,18 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
         </form>}
       </section>
     </div>}
+
     {admin && <div className="content-grid">
-      {!workspace.demo && <form id="model-settings" className="panel stack" onSubmit={event => {
+      {!workspace.demo && <form id="exports" className="panel stack" onSubmit={event => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
-        void task(() => update({ action: 'model-settings', provider: provider || null, model: provider ? modelCatalog[provider].id : null,
-          allowPrivate: data.get('private') === 'on', allowExport: data.get('export') === 'on' }, 'Model and export settings saved.'));
+        void task(() => update({ action: 'model-settings', ...currentModel,
+          allowPrivate: workspace.private_model_approved, allowExport: data.get('export') === 'on' }, 'Export settings saved.'));
       }}>
-        <h2>Model and export settings</h2>
-        <label>Foundation model provider<select value={provider} onChange={event => setProvider(event.target.value as typeof provider)}>
-          <option value="">Manual assumptions</option><option value="deepseek">DeepSeek</option><option value="groq">Groq · GPT-OSS 120B</option>
-        </select></label>
-        {provider && <p className="caption">{chatEnabled ? 'Assumption estimation model ' : 'Model '}{modelCatalog[provider].id}</p>}
-        {chatEnabled && provider && <p className="caption">{provider === 'deepseek'
-          ? 'Simulate uses DeepSeek V4 Pro without reasoning in Instant and DeepSeek Flash with reasoning in Thinking. Choose the response mode in the chat.'
-          : `Simulate uses ${modelCatalog.groq.id} with lower reasoning effort in Instant and more reasoning in Thinking.`}</p>}
-        {provider === 'groq' && <label className="checkbox"><input name="private" type="checkbox" defaultChecked={workspace.model_provider === 'groq' && workspace.private_model_approved} />
-          Allow private evidence in background estimates for saved runs.</label>}
-        {chatEnabled && <p className="caption">Chat uses each file’s Allow model analysis setting in Manage evidence. No additional private-model switch is required for chat.</p>}
+        <h2>Exports</h2>
         <label className="checkbox"><input name="export" type="checkbox" defaultChecked={workspace.datawrapper_approved} />
           Allow editors to send approved aggregate tables to Datawrapper.</label>
-        <div><button className="button primary" disabled={busy}>Save approvals</button></div>
+        <div><button className="button primary" disabled={busy}>Save export settings</button></div>
       </form>}
       <form className="panel stack" onSubmit={event => {
         event.preventDefault();

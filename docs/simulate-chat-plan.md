@@ -2,7 +2,7 @@
 
 November 27, 2026 · Proposed next development target; not shipped by Phase 3. [README](../README.md) owns the current product/release status. Existing conversation and evidence contracts remain in [conversation architecture](simulate-language-plan.md) and [forecast traceability](evidence-led-forecast-plan.md).
 
-Delivery prerequisite: complete [Phase 3.1 managed model access](managed-model-access-plan.md) and its real production AI acceptance before expanding scheduled source monitoring. That plan does not provision this phase's background dispatcher or scheduler.
+Prerequisite: [managed model access](managed-model-access.md) (Phase 5) supplies the model account and usage controls. It does not provide this phase's background dispatcher or scheduler.
 
 ## Product goal
 

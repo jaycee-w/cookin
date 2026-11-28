@@ -4,6 +4,7 @@ import { decisionInput, id, type DecisionInput } from './decision-schema';
 
 export const chatMessageLimit = 6000;
 export const chatHistoryLimit = 24;
+export const chatHistoryBytes = 24000;
 export type ChatMode = 'instant' | 'thinking';
 export const chatAmount = z.number().finite().min(-1e12).max(1e12);
 const nullableAmount = chatAmount.nullable();
@@ -39,17 +40,20 @@ export const chatTurnRequest = z.strictObject({
   history: z.array(z.strictObject({
     role: z.enum(['user', 'assistant']),
     text: z.string().max(2000),
-  })).max(chatHistoryLimit),
+  })).max(chatHistoryLimit)
+    .refine(history => new TextEncoder().encode(JSON.stringify(history)).length <= chatHistoryBytes, 'The conversation history is too long.'),
   revision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   decision: id.optional(),
   watchIds: z.array(id).max(20).optional(),
   sourceRequestShown: z.boolean().optional(),
   mode: z.enum(['instant', 'thinking']).optional(),
+  /** Generated once per intentional send; lets the server reject duplicate submissions before billing. */
+  clientRequestId: id.optional(),
 });
 export type ChatTurnRequest = z.infer<typeof chatTurnRequest>;
 export function boundedChatHistory(history: ChatTurnRequest['history']) {
   const bounded = history.slice(-chatHistoryLimit).map(turn => ({ ...turn, text: turn.text.slice(0, 2000) }));
-  while (new TextEncoder().encode(JSON.stringify(bounded)).length > 24000) bounded.splice(0, 2);
+  while (new TextEncoder().encode(JSON.stringify(bounded)).length > chatHistoryBytes) bounded.splice(0, 2);
   return bounded;
 }
 export type ChatTurnResponse = {

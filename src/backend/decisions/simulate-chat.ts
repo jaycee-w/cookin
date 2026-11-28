@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { missingChatFields } from '../../shared/chat-questions';
 import { z } from 'zod';
 import type { ChatTurnRequest, ChatTurnResponse } from '../../shared/simulate-chat';
@@ -20,6 +21,11 @@ import { applyForecastBasis, modelSafeInput } from './forecast-basis';
 import { searchPublicEvidence } from './public-research';
 import { modelCatalog } from '../../shared/model-catalog';
 import { simulationGaps } from '../../shared/simulation-flow';
+import { AiError } from '../models/ai-errors';
+import { resolveModelAccess, type AccessReason } from '../models/model-access';
+import { completionUsd, microUsd, reservationUsd, toolCallUsd, type TokenUsage } from '../models/model-tariff';
+import { completionUrl, providerHeaders } from '../models/model-transport';
+import { admitRequest, requestFingerprint, settleRequest } from '../models/usage-ledger';
 
 export function simulateChatEnabled(workspace: Pick<Workspace, 'id' | 'demo'>) {
   const allowed = (process.env.COOKIN_SIMULATE_CHAT_WORKSPACES ?? '').split(',').map(value => value.trim()).filter(Boolean);
@@ -78,43 +84,111 @@ export async function chatSources(workspace: string, input: ChatTurnRequest, rea
   return [...selected.values()];
 }
 
+const usageSchema = z.object({
+  prompt_tokens: z.number().optional(),
+  completion_tokens: z.number().optional(),
+  prompt_cache_hit_tokens: z.number().optional(),
+  prompt_tokens_details: z.object({ cached_tokens: z.number().optional() }).nullish(),
+});
 const responseSchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }), finish_reason: z.string().nullish() })).min(1),
-  usage: z.object({ prompt_tokens: z.number().optional(), completion_tokens: z.number().optional() }).optional(),
+  usage: usageSchema.optional(),
 });
 
-const budgets = new Map<string, { started: number; turns: number; active: boolean }>();
-function reserveTurn(workspace: string) {
-  const now = Date.now();
-  for (const [id, budget] of budgets) if (now - budget.started >= 60000 && !budget.active) budgets.delete(id);
-  const entry = budgets.get(workspace) ?? { started: now, turns: 0, active: false };
-  if (entry.active || entry.turns >= 15) throw new CookinError('There are too many requests for this workspace. Try again shortly.', 429);
-  entry.turns++;
-  entry.active = true;
-  budgets.set(workspace, entry);
-  return () => { entry.active = false; };
+const thinkingGuidance = '\nThinking mode: use one concise evidence-and-calculation pass focused on the current request. Avoid exhaustive alternative plans or repeatedly planning the JSON format. Verify the necessary equations and source references, then answer. Keep the public reply under 150 words when possible. Basis records need final substituted equations and explicit assumptions, not a long narrative. Include only useful findings and necessary physical limits; leave unrelated records unchanged.';
+const instantGuidance = '\nInstant mode: quick discussion, reading sources and capturing known facts only, usually under 120 words. This overrides the general instruction to develop option forecasts: leave new forecast estimates and calculated option effects unset in Instant. You may capture source-reported actuals, user-stated assumptions and simple conversions of user inputs, such as relative targets or monthly growth. Do not speculate about numerical future outcomes in the reply either. For a requested forecast, briefly explain what the supplied facts establish and invite the user to choose Thinking, or Analyze sources · Thinking when files are selected. Never ask the user to invent the forecast instead. Keep basis explanations concise, preserve all source requirements, and leave unchanged records alone.';
+
+/** Limits shared by every provider call within one logical turn. */
+const turnLimits = {
+  instant: { deadlineMs: 60_000, maxOutputTokens: 5500 },
+  thinking: { deadlineMs: 180_000, maxOutputTokens: 20_000 },
+} as const;
+const maxCompletions = 3; // first answer, one repair and one research continuation
+const maxToolCalls = 4; // up to two public searches and two page fetches
+const unavailable = 'Cookin AI is temporarily unavailable. Your draft is kept in this tab.';
+
+function accessError(reason: AccessReason) {
+  if (reason === 'suspended' || reason === 'not_enabled') {
+    return new AiError('AI_ACCESS_DISABLED', 'AI access is not enabled for this workspace yet. You can continue with manual assumptions.', 'fix_input');
+  }
+  if (reason === 'own_key_missing') {
+    return new AiError('AI_ACCESS_DISABLED', 'This workspace uses its own model key, but none is connected. Ask a workspace admin to add one in Settings.', 'fix_input');
+  }
+  return new AiError('AI_UNAVAILABLE', unavailable, 'start_new_request');
 }
 
-export async function simulateChat(workspace: Workspace, input: ChatTurnRequest, requestSignal?: AbortSignal,
-  onEvent: (event: ChatStreamEvent) => void = () => {}): Promise<ChatTurnResponse> {
+/** Reads provider usage when present; `null` means the call's cost is unknown. */
+function usageOf(raw: unknown): TokenUsage | null {
+  const parsed = z.object({ usage: usageSchema }).safeParse(raw);
+  if (!parsed.success) return null;
+  const usage = parsed.data.usage;
+  return {
+    inputTokens: usage.prompt_tokens ?? 0,
+    outputTokens: usage.completion_tokens ?? 0,
+    cachedTokens: usage.prompt_cache_hit_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? 0,
+  };
+}
+
+export type ChatTurnOptions = {
+  /** Signed-in user ID; allowances are counted per actor. */
+  actorId: string;
+  signal?: AbortSignal;
+  onEvent?: (event: ChatStreamEvent) => void;
+};
+
+/**
+ * One conversational turn: resolve the model account, admit the turn in the
+ * usage ledger, call the provider (with at most one repair and one public
+ * research continuation), validate the structured result and settle usage.
+ */
+export async function simulateChat(workspace: Workspace, input: ChatTurnRequest, options: ChatTurnOptions): Promise<ChatTurnResponse> {
+  const requestSignal = options.signal;
+  const onEvent = options.onEvent ?? (() => {});
   if (!simulateChatEnabled(workspace)) throw new CookinError('Natural-language Simulate is unavailable in this workspace.', 403);
   if (input.decision && !await findDecision(workspace.id, input.decision)) throw new CookinError('Decision not found.', 404);
-  const model = await approvedModel(workspace);
-  if (!model) throw new CookinError('Connect a workspace model in Settings to use natural-language Simulate.', 503);
+  const { access: model, reason, settings } = await resolveModelAccess(workspace);
+  if (!model) throw accessError(reason);
   let evidence = await chatSources(workspace.id, input);
   onEvent({ type: 'progress', stage: 'sources', message: evidence.length
     ? `${evidence.length} approved sources selected` : 'Using your conversation and current draft', items: evidence.map(source => source.title) });
   const providerDraft = modelSafeInput({ ...input.draft, evidenceIds: input.draft.evidenceIds.filter(id => evidence.some(item => item.id === id)) }, evidence.map(item => item.id));
-  const release = reserveTurn(workspace.id);
-  const started = Date.now();
   const mode = input.mode ?? 'instant';
-  const timeLimit = AbortSignal.timeout(mode === 'thinking' ? 180000 : 60000);
+  const limits = turnLimits[mode];
+  const routeModel = model.provider === 'deepseek' && mode === 'instant' ? 'deepseek-v4-pro' : model.model;
+
+  // Reserve the turn in the durable ledger before any provider call.
+  const promptChars = chatSystemPrompt.length + JSON.stringify(chatOutputSchema).length + 4000 +
+    JSON.stringify({ providerDraft, history: input.history, message: input.message, evidence }).length;
+  const ledgerId = await admitRequest({
+    workspaceId: workspace.id,
+    actorId: options.actorId,
+    clientRequestId: input.clientRequestId ?? randomUUID(),
+    fingerprint: requestFingerprint({
+      mode, message: input.message, history: input.history, revision: input.revision, decision: input.decision ?? null,
+      evidenceIds: input.draft.evidenceIds, watchIds: input.watchIds ?? [], prompt: chatPromptVersion,
+    }),
+    purpose: 'chat',
+    billing: model.billing,
+    mode,
+    model: routeModel,
+    promptVersion: chatPromptVersion,
+    reservedMicroUsd: microUsd(reservationUsd({
+      model: routeModel, promptChars, maxOutputTokens: limits.maxOutputTokens, completions: maxCompletions, toolCalls: maxToolCalls,
+    })),
+    leaseSeconds: limits.deadlineMs / 1000 + 60,
+    workspaceDailyLimit: settings?.daily_turn_limit,
+  });
+
+  const started = Date.now();
+  const timeLimit = AbortSignal.timeout(limits.deadlineMs);
   const signal = requestSignal ? AbortSignal.any([timeLimit, requestSignal]) : timeLimit;
-  const endpoint = model.provider === 'deepseek' ? 'https://api.deepseek.com/chat/completions' : 'https://api.groq.com/openai/v1/chat/completions';
+  const endpoint = completionUrl(model.provider);
   let usedModel: string = model.model;
   let outcome = 'unusable';
-  let inputTokens = 0;
-  let outputTokens = 0;
+  const usage: TokenUsage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 };
+  let costUsd = 0;
+  let providerCalls = 0;
+  let unknownUsageCalls = 0;
   let attempts = 0;
   let firstReplyMs: number | null = null;
   const emit = (event: ChatStreamEvent) => {
@@ -132,7 +206,7 @@ export async function simulateChat(workspace: Workspace, input: ChatTurnRequest,
       let raw: unknown;
       try {
         const thinking = mode === 'thinking';
-        usedModel = model.provider === 'deepseek' && !thinking ? 'deepseek-v4-pro' : model.model;
+        usedModel = routeModel;
         const completion = model.provider === 'deepseek' ? {
           ...(thinking ? { max_tokens: 20000, thinking: { type: 'enabled' }, reasoning_effort: 'low' }
             : { max_tokens: 5500, thinking: { type: 'disabled' }, temperature: 0.3 }),
@@ -143,11 +217,9 @@ export async function simulateChat(workspace: Workspace, input: ChatTurnRequest,
         };
         emit({ type: 'progress', stage: 'waiting', message: thinking ? 'Waiting for the model to begin analysis' : 'Preparing a quick response' });
         const request: RequestInit = {
-          method: 'POST', signal, headers: { Authorization: 'Bearer ' + model.key, 'Content-Type': 'application/json' },
+          method: 'POST', signal, headers: providerHeaders(model.key),
           body: JSON.stringify({ model: usedModel, ...completion, messages: [
-            { role: 'system', content: chatSystemPrompt + (thinking
-              ? '\nThinking mode: use one concise evidence-and-calculation pass focused on the current request. Avoid exhaustive alternative plans or repeatedly planning the JSON format. Verify the necessary equations and source references, then answer. Keep the public reply under 150 words when possible. Basis records need final substituted equations and explicit assumptions, not a long narrative. Include only useful findings and necessary physical limits; leave unrelated records unchanged.'
-              : '\nInstant mode: quick discussion, reading sources and capturing known facts only, usually under 120 words. This overrides the general instruction to develop option forecasts: leave new forecast estimates and calculated option effects unset in Instant. You may capture source-reported actuals, user-stated assumptions and simple conversions of user inputs, such as relative targets or monthly growth. Do not speculate about numerical future outcomes in the reply either. For a requested forecast, briefly explain what the supplied facts establish and invite the user to choose Thinking, or Analyze sources · Thinking when files are selected. Never ask the user to invent the forecast instead. Keep basis explanations concise, preserve all source requirements, and leave unchanged records alone.') +
+            { role: 'system', content: chatSystemPrompt + (thinking ? thinkingGuidance : instantGuidance) +
               (model.provider === 'deepseek' ? '\nJSON format: ' + JSON.stringify(chatOutputSchema) : '') },
             { role: 'user', content: JSON.stringify({
               today: new Date().toISOString().slice(0, 10), draft: providerDraft,
@@ -160,19 +232,40 @@ export async function simulateChat(workspace: Workspace, input: ChatTurnRequest,
             }) },
           ] }),
         };
+        providerCalls++;
         // Groq Structured Outputs currently require a non-streaming provider response.
         raw = model.provider === 'deepseek' ? await chatCompletionStream(endpoint, request, emit) : await providerFetch(endpoint, request);
+        const receipt = usageOf(raw);
+        if (receipt) {
+          usage.inputTokens += receipt.inputTokens;
+          usage.cachedTokens += receipt.cachedTokens;
+          usage.outputTokens += receipt.outputTokens;
+          costUsd += completionUsd(usedModel, receipt);
+        } else {
+          unknownUsageCalls++;
+        }
       } catch (error) {
+        // An HTTP error response is not billed; a dropped stream or timeout may have been.
+        if (!(error instanceof ProviderResponseError)) unknownUsageCalls++;
         if (requestSignal?.aborted) { outcome = 'cancelled'; throw error; }
         console.info('Simulate chat provider request failed', { prompt: chatPromptVersion, model: usedModel,
           status: error instanceof ProviderResponseError ? error.status : null });
-        if (error instanceof ProviderResponseError && error.status === 402) {
-          outcome = 'insufficient-credit';
-          throw new CookinError('The workspace model account has insufficient API credit. Ask your workspace admin to top up the account or choose another connected model in Settings. Your draft and message are kept.', 503);
+        if (error instanceof ProviderResponseError && [401, 402, 403].includes(error.status)) {
+          outcome = error.status === 402 ? 'insufficient-credit' : 'provider-auth';
+          if (model.billing === 'cookin') {
+            // Account problems belong to the operator, not the workspace.
+            console.error('Managed AI account rejected a request', { ledgerId, status: error.status });
+            throw new AiError('AI_UNAVAILABLE', unavailable, 'start_new_request');
+          }
+          if (error.status === 402) {
+            throw new CookinError('The workspace model account has insufficient API credit. Ask your workspace admin to top up the account or choose another connected model in Settings. Your draft and message are kept.', 503);
+          }
         }
         if (error instanceof ProviderResponseError && error.status === 429) {
           outcome = 'rate-limited';
-          throw new CookinError('The model is handling too many requests. Try again shortly.', 429);
+          const seconds = Number(error.retryAfter);
+          throw new AiError('AI_RATE_LIMITED', 'The model is handling too many requests. Try again shortly.', 'retry_after',
+            new Date(Date.now() + (Number.isFinite(seconds) && seconds > 0 ? seconds : 30) * 1000).toISOString());
         }
         if (!signal.aborted && attempt === 1 && (!(error instanceof ProviderResponseError) || error.status >= 500)) {
           emit({ type: 'reset' });
@@ -186,8 +279,6 @@ export async function simulateChat(workspace: Workspace, input: ChatTurnRequest,
       }
       try {
         const response = responseSchema.parse(raw);
-        inputTokens += response.usage?.prompt_tokens ?? 0;
-        outputTokens += response.usage?.completion_tokens ?? 0;
         if (response.choices[0].finish_reason === 'length') throw new Error('The response reached its output limit. Return a complete compact JSON object with concise explanations and only necessary findings.');
         if (!response.choices[0].message.content.trim()) throw new Error('The provider returned blank JSON output. Return one complete JSON object without surrounding prose.');
         const result = chatModelOutput.parse(JSON.parse(response.choices[0].message.content));
@@ -203,11 +294,13 @@ export async function simulateChat(workspace: Workspace, input: ChatTurnRequest,
           searched = true;
           emit({ type: 'reset' });
           emit({ type: 'progress', stage: 'searching', message: 'Searching public sources', items: result.research.queries });
-          const searchModel = model.provider === 'deepseek' ? model : await approvedModel({ ...workspace, model_provider: 'deepseek', model_name: modelCatalog.deepseek.id });
+          const searchKey = model.provider === 'deepseek' ? model.key
+            : (await approvedModel({ ...workspace, model_provider: 'deepseek', model_name: modelCatalog.deepseek.id }))?.key;
           try {
-            if (!searchModel) throw new Error('No search account is configured.');
-            const found = await searchPublicEvidence(result.research.queries, searchModel.key, { signal,
+            if (!searchKey) throw new Error('No search account is configured.');
+            const found = await searchPublicEvidence(result.research.queries, searchKey, { signal,
               persist: item => transaction(client => storeEvidence(client, workspace.id, item)),
+              onBilledCall: () => { providerCalls++; costUsd += toolCallUsd; },
             });
             evidence = [...evidence, ...found.filter(item => !evidence.some(existing => existing.id === item.id))];
             emit({ type: 'progress', stage: 'sources', message: `${found.length} public source excerpts retrieved`, items: found.map(source => source.title) });
@@ -249,10 +342,16 @@ export async function simulateChat(workspace: Workspace, input: ChatTurnRequest,
         }
       }
     }
-    throw new CookinError(mode === 'instant' ? 'The quick response did not pass the draft checks. Try Thinking or retry with the draft intact.'
-      : 'Cookin’ could not finish checking the response. Retry with the draft intact.', 502);
+    throw new AiError('AI_OUTPUT_INVALID', mode === 'instant' ? 'The quick response did not pass the draft checks. Try Thinking or retry with the draft intact.'
+      : 'Cookin’ could not finish checking the response. Retry with the draft intact.', 'start_new_request');
   } finally {
-    release();
-    console.info('Simulate chat turn', { prompt: chatPromptVersion, model: usedModel, mode, outcome, durationMs: Date.now() - started, firstReplyMs, inputTokens, outputTokens, attempts });
+    const status = outcome === 'ready' ? 'completed' : outcome === 'cancelled' ? 'cancelled' : 'failed';
+    await settleRequest(ledgerId, {
+      status, usage, providerCalls, model: usedModel,
+      costUsd: unknownUsageCalls ? null : costUsd,
+      errorCode: outcome === 'ready' ? undefined : outcome,
+    }).catch(error => console.error('AI usage settlement failed', { ledgerId, error: error instanceof Error ? error.message : 'unknown' }));
+    console.info('Simulate chat turn', { prompt: chatPromptVersion, model: usedModel, billing: model.billing, mode, outcome,
+      durationMs: Date.now() - started, firstReplyMs, ...usage, providerCalls, attempts, ledgerId });
   }
 }

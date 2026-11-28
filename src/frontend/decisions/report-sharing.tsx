@@ -64,7 +64,7 @@ export function Sharing({ workspace, run, connections, demo, datawrapperApproved
         {available.map(c => <option key={c.id} value={c.id}>{c.provider} · {c.label}</option>)}
       </select></label>
       {connection && <>
-        {chartBlocked && <p className="notice">A workspace admin must <a href={'/workspace/' + workspace + '/settings#model-settings'}>enable aggregate chart exports in Settings</a> before creating a Datawrapper draft.</p>}
+        {chartBlocked && <p className="notice">A workspace admin must <a href={'/workspace/' + workspace + '/settings#exports'}>enable aggregate chart exports in Settings</a> before creating a Datawrapper draft.</p>}
         {connection.provider === 'datawrapper'
           ? <div className="evidence-box">
             <p className="caption">Datawrapper will receive these option labels and rates for an unpublished chart.</p>

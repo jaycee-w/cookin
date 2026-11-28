@@ -20,19 +20,27 @@ export function chatTurnsForEvidence<T extends { citations?: { id: string }[] }>
   return turns.filter(turn => !turn.citations?.length || turn.citations.every(citation => allowed.has(citation.id)));
 }
 
+/** A failed turn. `code`/`retry` come from typed server AI errors (backend/models/ai-errors.ts). */
+export class ChatRequestError extends Error {
+  constructor(message: string, readonly code?: string, readonly retry?: string, readonly retryAt?: string) {
+    super(message);
+  }
+}
+
+function chatError(body: { message?: string; code?: string; retry?: string; retryAt?: string }) {
+  return new ChatRequestError(body.message ?? 'Cookin’ could not send this message.', body.code, body.retry, body.retryAt);
+}
+
 export async function requestChat(url: string, input: ChatTurnRequest, signal: AbortSignal,
   onEvent: (event: ChatStreamEvent) => void): Promise<ChatTurnResponse> {
   const response = await fetch(url, { method: 'POST', signal, cache: 'no-store',
     headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: JSON.stringify(input) });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message ?? 'Cookin’ could not send this message.');
-  }
+  if (!response.ok) throw chatError(await response.json().catch(() => ({})));
   if (!response.body) throw new Error('Cookin’ returned an empty response.');
   for await (const line of streamLines(response.body)) {
     if (!line.trim()) continue;
     const event = JSON.parse(line) as ChatStreamEvent;
-    if (event.type === 'error') throw new Error(event.message);
+    if (event.type === 'error') throw chatError(event);
     if (event.type === 'complete') {
       signal.throwIfAborted();
       return event.turn;

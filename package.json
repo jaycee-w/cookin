@@ -10,6 +10,8 @@
     "check": "tsc --noEmit",
     "test": "node --import tsx --test tools/checks/*.test.ts",
     "db:migrate": "node --env-file-if-exists=.env.local --import tsx tools/local/migrate-database.ts",
+    "ops:ai": "node --env-file-if-exists=.env.local --import tsx tools/ops/ai-access.ts",
+    "release:fingerprint": "node --import tsx tools/release/fingerprint.ts",
     "benchmark": "node --env-file-if-exists=.env.local --import tsx tools/evaluation/model-benchmark.ts",
     "benchmark:chat": "node --import tsx tools/evaluation/chat-benchmark.ts",
     "dev:local": "node --env-file-if-exists=.env.local --import tsx tools/local/start-local.ts",

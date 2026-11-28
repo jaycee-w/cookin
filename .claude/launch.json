@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "cookin-app",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:local"],
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["COOKIN_SIMULATE_CHAT=1", "COOKIN_LOCAL_DATABASE_DIR=.local/dev-db", "npm", "run", "dev:local"],
       "port": 3000,
       "url": "http://127.0.0.1:3000"
     }

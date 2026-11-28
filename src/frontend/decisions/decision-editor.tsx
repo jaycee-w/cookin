@@ -20,6 +20,7 @@ import { SimulateDialog } from './simulate-dialog';
 import { restoreChatDraft } from '@/shared/simulate-chat';
 import { SimulateConversation, type ChatMessage, type ChatRequestContext } from './simulate-conversation';
 import { requestChat } from './simulate-chat-client';
+import { aiStatusLine, useAiStatus } from '@/frontend/common/use-ai-status';
 import { Sharing } from './report-sharing';
 import { basisIssues, forecastFieldLabel, manualBasis, riskExplanation } from '@/shared/forecast-provenance';
 import { ForecastBasis } from './forecast-basis';
@@ -53,6 +54,7 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
   const savedId = decision?.id;
   const draftRevision = useRef(0);
   const [chatPending, setChatPending] = useState(false);
+  const { status: aiStatus, refresh: refreshAiStatus } = useAiStatus(workspace, chatEnabled);
   const previewSeed = useRef<number | null>(null);
   const previewPanel = useRef<HTMLElement>(null);
   const sharingPanel = useRef<HTMLElement>(null);
@@ -240,7 +242,7 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
     try {
       const turn = await requestChat(
         '/api/workspaces/' + workspace + '/chat', { draft: input, message, history, revision, decision: savedId, watchIds: chatWatchIds,
-          sourceRequestShown: context.sourceRequestShown, mode: context.mode }, context.signal, context.onEvent,
+          sourceRequestShown: context.sourceRequestShown, mode: context.mode, clientRequestId: context.clientRequestId }, context.signal, context.onEvent,
       );
       context.signal.throwIfAborted();
       if (turn.revision !== draftRevision.current) throw new Error('The draft or its sources changed while Cookin’ was replying. Retry to use the latest context.');
@@ -249,6 +251,7 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
       return turn;
     } finally {
       setChatPending(false);
+      void refreshAiStatus();
     }
   }
 
@@ -362,7 +365,7 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
       <div className="simulate-workspace" ref={simulateWorkspace} tabIndex={-1}>
         <SimulateConversation input={input} demo={demo} onPatch={patchDraft} attached={attached} hasWatchSources={chatWatchIds.length > 0}
           onAttach={() => openEvidence()} onFollow={() => setSurface('watch')} onReview={openReview} onPreview={usingReview ? openReview : openForecast}
-          onDraft={() => setSurface('draft')} busy={busy} ready={ready} contextKey={chatContext} onChat={chatEnabled ? chat : undefined} />
+          onDraft={() => setSurface('draft')} busy={busy} ready={ready} contextKey={chatContext} onChat={chatEnabled ? chat : undefined} aiNote={aiStatusLine(aiStatus)} />
         <DecisionContext input={input} evidence={attached} workspace={workspace} watches={following} pendingWatches={stagedWatches} newSignals={newSignals}
           onAttach={() => openEvidence()} onFollow={() => setSurface('watch')} />
       </div>

@@ -9,15 +9,31 @@ import { currentChatQuestions } from '@/shared/chat-questions';
 import { ChatQuestionsCard } from './chat-questions';
 import { sampleDecision } from '@/shared/packaging-sample';
 import { ModelDataUseNotice } from '@/frontend/evidence/data-use';
-import { chatSubmissionMessage, chatTurnsForEvidence } from './simulate-chat-client';
+import { ChatRequestError, chatSubmissionMessage, chatTurnsForEvidence } from './simulate-chat-client';
 import { canDevelopForecast, simulationGaps } from '@/shared/simulation-flow';
 
 type Turn = { user: string; contextKey?: string; assistant?: string; questions?: ChatTurnResponse['questions']; citations?: ChatTurnResponse['citations']; prompt?: string; accepted?: boolean;
   mode?: ChatMode; durationMs?: number; activity?: ChatProgress[]; sources?: { id: string; title: string }[] };
 export type ChatMessage = { role: 'user' | 'assistant'; text: string };
-export type ChatRequestContext = { sourceRequestShown: boolean; mode: ChatMode; signal: AbortSignal; onEvent: (event: ChatStreamEvent) => void };
+export type ChatRequestContext = {
+  sourceRequestShown: boolean; mode: ChatMode; signal: AbortSignal; onEvent: (event: ChatStreamEvent) => void;
+  /** New for every intentional send, including Retry and a mode switch, so the server never treats it as a duplicate. */
+  clientRequestId: string;
+};
 
-export function SimulateConversation({ input, demo, onPatch, attached, hasWatchSources = false, onAttach, onFollow, onReview, onPreview, onDraft, busy, ready, contextKey, onChat }: {
+/** User-facing copy for a failed turn; adds the local reset time when the server gives one. */
+function chatErrorMessage(error: unknown) {
+  if (!(error instanceof Error)) return 'Cookin’ could not send this message.';
+  if (error instanceof ChatRequestError && error.retry === 'retry_after' && error.retryAt) {
+    const at = new Date(error.retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return error.message + ' Try again after ' + at + '.';
+  }
+  return error.message;
+}
+
+export function SimulateConversation({ input, demo, onPatch, attached, hasWatchSources = false, onAttach, onFollow, onReview, onPreview, onDraft, busy, ready, contextKey, onChat, aiNote }: {
+  /** One-line AI availability/allowance note shown under the composer. */
+  aiNote?: string | null;
   input: DecisionInput; demo: boolean; onPatch: (patch: Partial<DecisionInput>) => void;
   attached: Evidence[]; hasWatchSources?: boolean; onAttach: () => void; onFollow: () => void;
   onReview: () => void; onPreview: () => void; onDraft: () => void; busy: boolean; ready: boolean; contextKey: string;
@@ -121,7 +137,7 @@ export function SimulateConversation({ input, demo, onPatch, attached, hasWatchS
             (turn.questions ? '\nQuestions shown: ' + turn.questions.fields.map(field => field.label +
               (field.choices?.length ? ' Choices: ' + field.choices.map(choice => choice.label + ' — ' + choice.description).join('; ') : '')).join(' | ') : '')).slice(0, 2000) }]
         : []));
-      const result = await onChat(reply, history, { mode: requestMode, signal: controller.signal,
+      const result = await onChat(reply, history, { mode: requestMode, signal: controller.signal, clientRequestId: crypto.randomUUID(),
         onEvent: event => {
           if (controller.signal.aborted) return;
           if (event.type === 'reply') setPartialReply(event.text);
@@ -138,8 +154,10 @@ export function SimulateConversation({ input, demo, onPatch, attached, hasWatchS
     } catch (error) {
       if (controller.signal.aborted) setChatNotice('Stopped. Your draft has not changed.');
       else {
-        setFailedRequest({ message: reply, fromComposer });
-        setChatError(error instanceof Error ? error.message : 'Cookin’ could not send this message.');
+        const typed = error instanceof ChatRequestError ? error : null;
+        // Access problems need a settings change, not a resend.
+        setFailedRequest(typed?.code === 'AI_ACCESS_DISABLED' ? null : { message: reply, fromComposer });
+        setChatError(chatErrorMessage(error));
       }
     } finally {
       sendingRef.current = false;
@@ -282,6 +300,7 @@ export function SimulateConversation({ input, demo, onPatch, attached, hasWatchS
       {onChat && !attached.length && <p className="caption simulate-mode-hint">{mode === 'instant'
         ? 'Quick discussion and facts. Use Thinking to develop forecast assumptions.'
         : 'Analyze evidence and develop traceable forecast assumptions.'}</p>}
+      {onChat && aiNote && <p className="caption simulate-ai-note" role="status">{aiNote}</p>}
       {chatError && <p className="simulate-retry" role="alert">{chatError}</p>}
       {chatNotice && <p className="caption" role="status">{chatNotice}</p>}
       {restartRequest && <p className="caption" role="status">Switching to Instant with the same submitted inputs…</p>}

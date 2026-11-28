@@ -2,6 +2,7 @@ import { ZodError } from 'zod';
 import { id } from '@/shared/decision-schema';
 import { CookinError, getWorkspace, workspaceIdentity, verifyOrigin } from '@/backend/workspaces/workspace-access';
 import { workspaceAction } from '@/backend/workspaces/workspace-actions';
+import { readBoundedText } from '@/backend/infrastructure/bounded-body';
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -11,8 +12,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!user) throw new CookinError('Sign in to continue.', 401);
     const workspace = await getWorkspace(workspaceId, user);
     if (!workspace) throw new CookinError('Workspace not found.', 404);
-    const body = await request.text();
-    if (Buffer.byteLength(body) > 240000) throw new CookinError('This request exceeds the size limit.', 413);
+    const body = await readBoundedText(request, 240_000);
     return Response.json(await workspaceAction(workspace, user, JSON.parse(body)) ?? { ok: true }, {
       headers: { 'Cache-Control': 'no-store' },
     });

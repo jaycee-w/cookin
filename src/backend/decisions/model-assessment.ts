@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { modelOutput, type Assessment, type DecisionInput, type Evidence, type EvidenceInput } from '../../shared/decision-schema';
 import { modelCatalog, type ModelProvider } from '../../shared/model-catalog';
 import { providerFetch } from '../infrastructure/source-network';
+import { completionUsd } from '../models/model-tariff';
+import { completionUrl, providerHeaders } from '../models/model-transport';
 
 export const modelPromptVersions = { deepseek: 'evidence-assumptions-2', groq: 'evidence-assumptions-groq-3' };
 
@@ -52,23 +54,13 @@ const responseSchema = z.object({
   }).passthrough().optional(),
 });
 
-function estimateCost(provider: ModelProvider, input: number, output: number, cached: number, utc = new Date()) {
-  const weekday = utc.getUTCDay();
-  const hour = utc.getUTCHours();
-  const peak = weekday >= 1 && weekday <= 5 && ((hour >= 1 && hour < 4) || (hour >= 6 && hour < 10));
-  const rate = provider === 'deepseek'
-    ? (peak ? [0.30, 1.20, 0.006] : [0.15, 0.60, 0.003])
-    : [0.15, 0.60, 0.075];
-  return ((input - cached) * rate[0] + output * rate[1] + cached * rate[2]) / 1e6;
-}
-
 export async function assess(options: {
   provider: ModelProvider; model: string; key: string; input: DecisionInput;
   evidence: ReturnType<typeof modelEvidence>;
   prior?: { input: DecisionInput; evidence: EvidenceInput[] };
 }) {
   const { provider, key, model, input, evidence, prior } = options;
-  const endpoint = provider === 'deepseek' ? 'https://api.deepseek.com/chat/completions' : 'https://api.groq.com/openai/v1/chat/completions';
+  const endpoint = completionUrl(provider);
   const completionSettings = provider === 'deepseek' ? {
     max_tokens: 2400, response_format: { type: 'json_object' }, thinking: { type: 'disabled' },
   } : {
@@ -87,7 +79,7 @@ export async function assess(options: {
   for (let attempt = 1; attempt <= 2; attempt++) {
     // Network and permission errors are returned to the user. Retry only unusable model output.
     const raw = await providerFetch(endpoint, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      method: 'POST', headers: providerHeaders(key),
       body: JSON.stringify({
         model, temperature: 0.1, ...completionSettings,
         messages: [
@@ -102,7 +94,7 @@ export async function assess(options: {
       inputTokens += usage?.prompt_tokens ?? 0;
       outputTokens += usage?.completion_tokens ?? 0;
       const cached = provider === 'groq' ? usage?.prompt_tokens_details?.cached_tokens : usage?.prompt_cache_hit_tokens;
-      cost += estimateCost(provider, usage?.prompt_tokens ?? 0, usage?.completion_tokens ?? 0, cached ?? 0);
+      cost += completionUsd(model, { inputTokens: usage?.prompt_tokens ?? 0, outputTokens: usage?.completion_tokens ?? 0, cachedTokens: cached ?? 0 });
       const message = response.choices[0].message.content;
       if (typeof message !== 'string' || !message.trim()) throw new Error('The model returned an empty response.');
       const result: Assessment = modelOutput.parse(JSON.parse(message));

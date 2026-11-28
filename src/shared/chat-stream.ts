@@ -6,8 +6,10 @@ export type ChatProgress = {
   message: string;
   items?: string[];
 };
+/** A failed turn. `code` and `retry` are set for typed AI errors (see backend/models/ai-errors.ts). */
+export type ChatErrorEvent = { type: 'error'; message: string; code?: string; retry?: string; retryAt?: string };
 export type ChatStreamEvent = ChatProgress | { type: 'reply'; text: string } | { type: 'reset' } |
-  { type: 'complete'; turn: ChatTurnResponse } | { type: 'error'; message: string } | { type: 'heartbeat' };
+  { type: 'complete'; turn: ChatTurnResponse } | ChatErrorEvent | { type: 'heartbeat' };
 
 export async function* streamLines(body: ReadableStream<Uint8Array>) {
   const reader = body.getReader();

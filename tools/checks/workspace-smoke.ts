@@ -223,6 +223,21 @@ try {
   const refusedEstimate = await action({ ...request, mode: 'estimate', requestId: randomUUID() });
   assert.equal(refusedEstimate.response.status, 400);
   console.log('Groq settings and the private-evidence preview passed without a provider request.');
+  // Phase 5: AI status and credential mode, without a provider request.
+  const aiStatus = async (cookie = member, ws = a) => {
+    const response = await fetch(origin + '/api/workspaces/' + ws + '/ai-status', { headers: { cookie } });
+    return { status: response.status, body: await response.json() };
+  };
+  const managed = await aiStatus();
+  assert.equal(managed.status, 200, JSON.stringify(managed.body));
+  assert.ok(['cookin', 'none'].includes(managed.body.source), JSON.stringify(managed.body));
+  assert.equal((await aiStatus(outsider)).status, 404);
+  const ownKey = await action({ action: 'ai-credential-mode', mode: 'own_key' });
+  assert.equal(ownKey.response.status, 200, JSON.stringify(ownKey.body));
+  assert.equal((await aiStatus()).body.source, 'workspace');
+  assert.equal((await action({ action: 'ai-credential-mode', mode: 'managed' })).response.status, 200);
+  assert.equal((await action({ action: 'ai-credential-mode', mode: 'managed' }, outsider)).response.status, 404);
+  console.log('AI status and credential mode passed without a provider request.');
   if (liveGroq || process.env.COOKIN_SMOKE_AI === '1') {
     const provider = liveGroq ? 'groq' : 'deepseek';
     if (!liveGroq) {

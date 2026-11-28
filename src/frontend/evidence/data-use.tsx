@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 export function ModelDataUseNotice() {
-  return <p className="caption">Your chat, draft and selected excerpts you allow are sent to your workspace’s model for analysis.</p>;
+  return <p className="caption">Your chat, draft and the excerpts you allow are sent to the AI model for analysis.</p>;
 }
 
 export function DataUse({ workspace }: { workspace?: string }) {
@@ -11,6 +11,6 @@ export function DataUse({ workspace }: { workspace?: string }) {
     <ModelDataUseNotice />
     <p>Each file’s analysis permission is saved in the workspace. You can change it in Manage evidence before sending a message.</p>
     <p>Public research sends search-query text, not uploaded documents. Shared reports exclude source excerpts and quoted chat statements.</p>
-    {workspace && <Link href={'/workspace/' + workspace + '/settings#model-settings'}>Model settings</Link>}
+    {workspace && <Link href={'/workspace/' + workspace + '/settings#ai'}>AI settings</Link>}
   </details>;
 }
