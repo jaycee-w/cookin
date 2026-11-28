@@ -9,14 +9,14 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 5. Followed sources bring in updates; reviewing one can lead to a revised run that records why it changed.
 6. The team can record what actually happened.
 
-**Stage (November 27, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
+**Stage (November 28, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
 
 | Phase | State |
 | --- | --- |
 | 3 · Conversational Simulate | Live |
 | 4 · [Source monitoring](docs/source-monitoring.md) | Live; scheduled refresh every 30 minutes |
 | 5 · [Managed AI](docs/managed-model-access.md) | Live; online chat-to-save acceptance passed |
-| 6 · UI redesign and landing page | Built and accepted locally; deployment below |
+| 6 · UI redesign and landing page | Live (`phase6-2026-11-28`); signed-in chat-to-save passed online |
 | 7 · Optional polish | Not started; scope to be agreed |
 
 ## Use the product
@@ -151,14 +151,14 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Deployment and verification
 
-**Live (checked November 27, 2026, 23:53 PST):**
+**Live (checked November 28, 2026, 01:33 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
-| `cookin-app` | `69e21a47-729f-49e8-aced-811fbd4d1b05`, 23:19 PST | Release `phase4-2026-11-27-r3`, prompt `simulate-chat-31`. The `sourceSha256` `9aa39657…97b7` at the product domain matches the local marker |
-| `cookin-jobs` | `2dd27829-1d69-41c7-9bfe-310b0235fc43`, 23:16 PST | `main` at `0e766ce`: the r3 source without its release marker. Its 23:30 PST run exited cleanly (`due=0 failed=0`) |
+| `cookin-app` | `69c703db-7d66-4b2e-973c-a8528320bd3a`, 01:15 PST | Release `phase6-2026-11-28` (`main` at `5f53bdf`), prompt `simulate-chat-31`. The `sourceSha256` `7cce2929…300f` at the product domain matches the local marker; `/` and `/demo` return 200 |
+| `cookin-jobs` | `e04b2608-4db5-416b-bcdd-b6db26cc2699`, 01:17 PST | The same source (`main` at `5f53bdf`). Its 01:30 PST run exited cleanly (`due=0 failed=0`) |
 
-**Releases on November 27.** Each is a superset of the one before.
+**Releases.** Each is a superset of the one before.
 - **`phase3-2026-11-27-r2`.** A PostgreSQL export was taken before it. No restore drill has been performed.
 - **`phase5-2026-11-27`.** Managed AI.
 - **`phase4-2026-11-27`.** Source monitoring. Its additive migration `20261128000200_source_tracking` ran without a prior export.
@@ -167,6 +167,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - Railway’s multi-hop `X-Forwarded-For` had left every visitor in one shared bucket.
   - `workspace-access.ts` now reads Railway’s `X-Real-IP` first.
 - **`-r3`.** **Reuse in a new decision** keeps option IDs, so supported values keep their basis.
+- **`phase6-2026-11-28`.** The Square-like redesign and the landing page at `/`. No migration, no prompt change; the engine output is byte-identical (only `drawEffects()` was extracted for the landing hero).
 
 **Accepted on the product domain** (fictional data only):
 - **Phase 3.** Google sign-in and a manual scenario:
@@ -181,6 +182,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - both turns were logged with billing `cookin` and a ledger ID.
 - **r2.** Three sign-in requests with a fake `X-Real-IP` passed and the fourth returned 429. A different fake value and a request with no header were still refused, so the bucket follows the caller’s real address. The “could not determine a client IP” warning is gone.
 - **r3.** Reusing a fictional packaging decision showed no review gaps, and **Preview simulation** was enabled.
+- **Phase 6** (November 28, signed in with Google, in the fictional “Phase 5 acceptance” workspace):
+  - the landing page renders its hero canvas and live demo; the guided demo loads;
+  - on a saved decision, **Continue in chat** → a Thinking turn → **Develop forecast · Thinking** from the next-step card → Ready → preview → save → reload. The saved values equal the preview ($224,174.89 and $207,886.45), the run list grew from 1 to 2, and the comparison shows 5% → 1% for the add-on option;
+  - both turns used `deepseek-flash` with billing `cookin` and a ledger ID; the allowance line went from 38 to 36;
+  - **Export or share** opened on the reloaded saved run;
+  - `/` and `/demo` have no horizontal scroll at 375 px.
 
 **Accepted locally** (disposable databases, fictional inputs):
 - **Phase 4.** Tests and the HTTP smoke test pass, covering:
@@ -196,6 +203,10 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - **Dismiss** changed nothing else;
   - **Review impact** → Thinking → save showed **Revised after**.
 - **Phase 5.** Four managed DeepSeek turns, one `model_requests` row each, and preview/save parity.
+- **Phase 6** (November 28):
+  - `npm run check`, 95 tests and `npm run build` pass; `npm run smoke` passes against a fresh `COOKIN_LOCAL_DATABASE_DIR`;
+  - engine parity: `simulate()` output is identical to `main` before the change for 16 seed/risk combinations, and a test ties the landing hero’s draws to the engine’s medians;
+  - browser regression on desktop and at 375 px: chat → Thinking (one managed turn, 27.7 s, allowance 40 → 39) → Ready → preview → save → reload (saved values equal the preview) → export; Sources (**Check now**, Updates); demo **Review impact** → suggested assumptions → revised run (53% → 20%); Settings; landing (live demo sliders recompute, 53% → 81%); guided demo; no horizontal scroll at 375 px. Screenshots are in `.local/phase6-evidence/`.
 - **Phase 2 connectors.** Slack, Linear, Notion and Datawrapper were accepted on the Railway sandbox on November 22–24.
 
 **Not verified on the product domain:**
@@ -206,6 +217,8 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 - Optional source triage, which is off.
 
 **Known issues:**
+- The demo’s **Review impact** saves through the legacy run path, which never records **Revised after** (only `save-preview` does). Unchanged in Phase 6.
+- Exports keep their earlier wording: the CSV column and the Datawrapper chart title still say “target hit rate”.
 - The production install reports 63 npm advisories (37 high, 22 moderate, 4 low, none critical), mostly under the legacy Netlify tooling. Passing functional checks is not a clean security audit.
 - The Netlify path (`netlify.toml`, `netlify/functions/`, `AWL_API_KEY`, `COOKIN_JOB_ORIGIN`) is unused on Railway. The migrations under `netlify/database/migrations/` are still authoritative.
 
