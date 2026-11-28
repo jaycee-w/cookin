@@ -121,7 +121,16 @@ Since November 27, `Cookin/` is a local git repository: one branch per phase, me
 
 ## Deployment and verification
 
-**Live release:** `phase4-2026-11-27`, prompt `simulate-chat-31`, deployed November 27, 2026.
+**Live release:** `phase4-2026-11-27-r2`, prompt `simulate-chat-31`, deployed November 27, 2026 at 23:11 PST (Railway deployment `cb9d9413-7c07-43d8-b2d8-ba5c0d8cfd48`). It is the Phase 4 release plus a sign-in rate-limit fix. Its `sourceSha256` `450f7491…a424` at the product domain matches the local marker.
+- **Sign-in rate-limit fix.**
+  - Better Auth limits sign-in to 3 requests per 10 seconds per client IP.
+  - Railway's `X-Forwarded-For` carries several hops, so Better Auth resolved no IP. Every visitor shared one bucket, and sessions recorded an empty IP.
+  - Auth now reads Railway's `X-Real-IP` first (`workspace-access.ts`).
+  - Live check: 3 sign-in requests with a fake `X-Real-IP` passed and the 4th returned 429. A different fake value and a request with no header were still 429, so the bucket follows the caller's real address, not a client-supplied header.
+  - The "could not determine a client IP" warning no longer appears in the logs.
+- `cookin-jobs` still runs the `phase4-2026-11-27` source. The fix does not touch the jobs runner, and that service was not redeployed.
+
+**Phase 4 release** (`phase4-2026-11-27`), deployed November 27:
 
 | Check | Result |
 | --- | --- |

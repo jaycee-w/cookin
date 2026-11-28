@@ -291,6 +291,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | --- | --- |
 | Tenant isolation | Every query is scoped by `workspace_id` after a membership check. Reports use separate per-run grants |
 | CSRF | An exact `Origin` check on every mutation |
+| Sign-in abuse | Better Auth's production rate limits: sign-in at most 3 requests per 10 s per client IP. The IP comes from Railway's `X-Real-IP`, which clients cannot override; a single-hop `X-Forwarded-For` is the fallback |
 | Credentials | Workspace credentials are AES-GCM encrypted with a scope-bound AAD. The managed model key exists only in the server environment and is never sent to the browser, stored or logged |
 | Untrusted sources | Source text is data, never instructions. Outbound fetches use HTTPS with the global allowlist plus admin-admitted workspace hosts, public-address pinning, size and time limits, and re-validated redirects. Editors cannot admit hosts |
 | Model data | Only excerpts with "Allow model analysis", from reviewed updates, are sent; new and dismissed updates are excluded per decision. Company context is labeled user-provided. Shared reports exclude excerpts and quoted chat statements |

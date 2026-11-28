@@ -26,6 +26,10 @@ function makeAuth() {
     socialProviders: googleAuth ? {
       google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! },
     } : {},
+    // Sign-in rate limits are per client IP. Railway's edge sends the caller's address
+    // in X-Real-IP; its X-Forwarded-For carries several hops, which Better Auth rejects,
+    // so without this every visitor would share one bucket (3 sign-ins per 10 s).
+    advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] } },
   });
 }
 
