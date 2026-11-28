@@ -1,6 +1,6 @@
 # Conversational Simulate — Current Architecture
 
-Updated November 28, 2026. Implemented behavior. [README](../README.md#deployment-and-verification) owns dated acceptance. Which account serves a turn, allowances and usage accounting are in [managed model access](managed-model-access.md); [source monitoring](simulate-chat-plan.md) is proposed Phase 4 work.
+Updated November 27, 2026. Implemented behavior. [README](../README.md#deployment-and-verification) owns dated acceptance. Which account serves a turn, allowances and usage accounting are in [managed model access](managed-model-access.md); [source monitoring](simulate-chat-plan.md) is proposed Phase 4 work.
 
 ## Interaction contract
 

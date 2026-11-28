@@ -34,7 +34,7 @@ npm run smoke   # against the local server and its disposable database only
 - The folder is synced by OneDrive. If commands stall, check for cloud-only files with `find node_modules -flags +dataless`; reinstalling dependencies with `npm ci` fixes it.
 - The preview tool cannot read this folder, so run the dev server from the shell and open its URL in the browser pane.
 - Live model evaluations bill a provider account; use fictional or approved public material only.
-- `Cookin/` is a local git repository: one branch per phase, merged to `main` after acceptance, no remote. Commit only when the user asks.
+- `Cookin/` is a local git repository: one branch per phase, committed at phase milestones and merged to `main` after acceptance (user-approved workflow). There is no remote; never push.
 
 ## Code and release boundaries
 

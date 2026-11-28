@@ -1,6 +1,6 @@
 # Managed Model Access
 
-Phase 5 · implemented November 28, 2026. Team members sign in and use AI without bringing an API key. Cookin pays for one DeepSeek account and limits its use. [README](../README.md#deployment-and-verification) owns dated release and acceptance evidence.
+Phase 5 · implemented November 27, 2026. Team members sign in and use AI without bringing an API key. Cookin pays for one DeepSeek account and limits its use. [README](../README.md#deployment-and-verification) owns dated release and acceptance evidence.
 
 ## What a user sees
 

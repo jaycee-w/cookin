@@ -8,7 +8,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 4. Every saved version keeps its inputs, source references, assumptions and seed.
 5. The team can come back, revise when new evidence arrives, and record what actually happened.
 
-**Status (November 28, 2026):**
+**Status (November 27, 2026):**
 
 | Stage | State |
 | --- | --- |
@@ -100,7 +100,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 3. After deploying, compare the `sourceSha256` at `https://app.usecookin.com/release.json` with the local value. A build that succeeded, or a dashboard that shows success, is not proof that the release is live.
 4. A rollback reuses an earlier healthy deployment. Never drop data or rotate keys to roll back.
 
-Since November 28, `Cookin/` is a local git repository: one branch per phase, merged to `main` after acceptance. There is no remote.
+Since November 27, `Cookin/` is a local git repository: one branch per phase, merged to `main` after acceptance. There is no remote.
 
 ## Deployment and verification
 
@@ -116,7 +116,7 @@ Since November 28, `Cookin/` is a local git repository: one branch per phase, me
 
 - **Earlier local evidence.** The full conversational flow passed with DeepSeek on fictional records. Evidence is in `.local/phase3-*` and `.local/simulation-handoff-*`.
 - **Phase 2 connectors.** Slack, Linear, Notion and Datawrapper were accepted on the Railway sandbox on November 22–24. Their callbacks on the current domain have not been rechecked since.
-- **Phase 5, local acceptance** (November 28):
+- **Phase 5, local acceptance** (November 27):
   - TypeScript, 77/77 tests, the production build and the HTTP smoke test (including AI status and credential mode) pass.
   - Browser run in a fresh workspace with no model connection, using a fictional decision:
     - four real managed DeepSeek turns (Instant, then Thinking with question-card answers and a clarification);
