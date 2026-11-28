@@ -3,6 +3,7 @@ import { id } from '@/shared/decision-schema';
 import { CookinError, getWorkspace, workspaceIdentity, verifyOrigin } from '@/backend/workspaces/workspace-access';
 import { workspaceAction } from '@/backend/workspaces/workspace-actions';
 import { readBoundedText } from '@/backend/infrastructure/bounded-body';
+import { validationMessage } from '@/backend/workspaces/validation-message';
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -17,10 +18,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch (error) {
-    if (error instanceof ZodError) {
-      const issue = error.issues[0];
-      return Response.json({ message: [issue.path.join('.'), issue.message].filter(Boolean).join(' · ') }, { status: 400 });
-    }
+    if (error instanceof ZodError) return Response.json({ message: validationMessage(error.issues[0]) }, { status: 400 });
     if (error instanceof CookinError) return Response.json({ message: error.message }, { status: error.status });
     const message = error instanceof Error && !(error instanceof SyntaxError) && !('code' in error) ? error.message.slice(0, 230) : 'Could not complete this request.';
     return Response.json({ message }, { status: 400 });

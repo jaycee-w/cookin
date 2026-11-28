@@ -69,7 +69,7 @@ export const chartPreset = z.object({
 export const defaultChart = {
   title: '',
   view: 'trend',
-  colors: ['#137663', '#9b562a', '#505aa0', '#8b4760'],
+  colors: ['#1d7f80', '#c46a1b', '#5b4fc4', '#b0306a'], // the four data colors (tokens.css)
   markers: ['circle', 'diamond', 'square', 'triangle-up'],
 } satisfies ChartPreset;
 

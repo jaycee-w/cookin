@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decisionInput } from '../../src/shared/decision-schema';
 import { sampleDecision, sampleSeed } from '../../src/shared/packaging-sample';
-import { DRAW_COUNT, horizonDate, simulate } from '../../src/shared/simulation';
+import { DRAW_COUNT, drawEffects, horizonDate, simulate } from '../../src/shared/simulation';
 
 test('a saved seed reproduces the exact comparison and 1,500 draws', () => {
   const original = simulate(sampleDecision, sampleSeed);
@@ -42,4 +42,16 @@ test('invalid input cannot produce or save a forecast', () => {
 test('forecast month arithmetic clamps month-end dates', () => {
   assert.equal(horizonDate('2024-01-31T16:00:00Z', 1), '2024-02-29');
   assert.equal(horizonDate('2026-11-19T16:00:00Z', 6), '2027-05-19');
+});
+
+test('the landing hero draws are the same scenarios the engine summarizes', () => {
+  const result = simulate(sampleDecision, sampleSeed);
+  for (const option of sampleDecision.options) {
+    const effects = drawEffects(option, sampleSeed);
+    assert.equal(effects.length, DRAW_COUNT);
+    const sorted = [...effects].sort((a, b) => a - b);
+    const median = result.options.find(item => item.id === option.id)!.series[sampleDecision.horizon].median;
+    const statusQuo = sampleDecision.baseline + sampleDecision.monthlyTrend * sampleDecision.horizon;
+    assert.equal(statusQuo + sorted[Math.floor((DRAW_COUNT - 1) * 0.5)], median);
+  }
 });

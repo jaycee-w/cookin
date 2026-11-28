@@ -61,11 +61,15 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
     {notice && <p className="notice" role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
 
-    {!workspace.demo && <section id="ai" className="panel stack">
+    {!workspace.demo && <section id="ai" className="panel stack settings-section">
       <div className="section-heading"><h2>AI</h2>
         <span className="inline-label">{aiStatus?.source === 'cookin' ? 'Provided by Cookin' : aiStatus?.source === 'workspace' ? 'Own key' : 'Unavailable'}</span></div>
-      <p>{aiStatusLine(aiStatus) ?? 'Checking AI availability…'}</p>
-      <p className="caption">Cookin pays for and limits model usage for team workspaces. Each file’s “Allow model analysis” setting still decides what the model sees.</p>
+      {aiStatus?.source === 'cookin' && aiStatus.available && aiStatus.remaining !== null && aiStatus.limit ? <div className="allowance-block">
+        <p className="allowance">{aiStatus.remaining}<small>of {aiStatus.limit} replies left today</small></p>
+        <div className="meter" role="meter" aria-label="AI replies left today" aria-valuemin={0} aria-valuemax={aiStatus.limit} aria-valuenow={aiStatus.remaining}>
+          <span style={{ width: Math.round((aiStatus.remaining / aiStatus.limit) * 100) + '%' }} /></div>
+      </div> : <p>{aiStatusLine(aiStatus) ?? 'Checking AI availability…'}</p>}
+      <p className="caption">Cookin pays for and limits model usage for team workspaces. Each file’s “Allow AI to read” setting still decides what the AI sees.</p>
       {admin && <details open={ownKey}>
         <summary>Use your own API key (advanced)</summary>
         <div className="stack top-gap">
@@ -93,10 +97,10 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
       </details>}
     </section>}
 
-    {!workspace.demo && <div className="content-grid">
-      <section className="panel stack"><h2>Team members</h2>
+    {!workspace.demo && <div className="settings-grid">
+      <section className="panel stack settings-section"><h2>Team members</h2>
         <ul className="workspace-list">{members.map(member => <li key={member.email}>
-          <div className="section-heading"><span>{member.email}</span><span className="inline-label">{member.role}</span></div>
+          <div className="member-row"><span>{member.email}</span><span className="inline-label">{member.role === 'admin' ? 'Admin' : 'Editor'}</span></div>
           {admin && member.role === 'editor' && <div><button className="plain" disabled={busy} onClick={() => void task(() =>
             update({ action: 'invite', email: member.email, remove: true }, 'Workspace access removed.'))}>Remove editor</button></div>}
         </li>)}</ul>
@@ -114,14 +118,14 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
             })}>Copy workspace link</button></div>
         </form>}
       </section>
-      <section className="panel stack"><h2>Connected services</h2>
+      <section className="panel stack settings-section"><h2>Connected services</h2>
         <div className="actions">{oauth.filter(name => admin || name === 'linear').map(name =>
           <button key={name} className="button outline small" disabled={busy} onClick={() => void task(async () => {
             const output = await request<{ url: string }>({ action: 'oauth-start', provider: name });
             window.location.assign(output.url);
           })}>Connect {providerNames[name]}</button>)}</div>
         {connections.length ? <ul className="workspace-list">{connections.map(item => <li key={item.id}>
-          <div className="section-heading"><span>{providerNames[item.provider as Provider]} · {item.label}</span>
+          <div className="member-row"><span>{providerNames[item.provider as Provider]} · {item.label}</span>
             {(item.owner_id === userId || (admin && !item.owner_id)) && <button className="plain" disabled={busy}
               onClick={() => void task(() => update({ action: 'disconnect', id: item.id }, 'Connection removed.'))}>Disconnect</button>}</div>
         </li>)}</ul> : <p className="muted">Connect a service to import evidence, share reports, or follow a source.</p>}
@@ -149,8 +153,8 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
       </section>
     </div>}
 
-    {admin && <div className="content-grid">
-      {!workspace.demo && <form id="exports" className="panel stack" onSubmit={event => {
+    {admin && <div className="settings-grid">
+      {!workspace.demo && <form id="exports" className="panel stack settings-section" onSubmit={event => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         void task(() => update({ action: 'model-settings', ...currentModel,
@@ -161,15 +165,15 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
           Allow editors to send approved aggregate tables to Datawrapper.</label>
         <div><button className="button primary" disabled={busy}>Save export settings</button></div>
       </form>}
-      <form className="panel stack" onSubmit={event => {
+      <form className="panel stack settings-section" onSubmit={event => {
         event.preventDefault();
         void task(() => update({ action: 'preset', input: chart }, 'Chart defaults saved.'));
       }}>
         <h2>Default chart</h2>
         <label>Chart title<input value={chart.title} maxLength={120} placeholder="Use the decision metric" onChange={e => setChart({ ...chart, title: e.target.value })} /></label>
         <label>Default view<select value={chart.view} onChange={e => setChart({ ...chart, view: e.target.value as ChartPreset['view'] })}>
-          <option value="trend">Trend and uncertainty</option><option value="comparison">Target hit rate</option></select></label>
-        <div className="form-grid">{chart.colors.map((color, i) => <fieldset className="fieldset" key={i}>
+          <option value="trend">Trend and likely range</option><option value="comparison">Chance of hitting target</option></select></label>
+        <div className="swatch-grid">{chart.colors.map((color, i) => <fieldset className="fieldset stack" key={i}>
           <legend>Option {i + 1}</legend>
           <label>Color<input type="color" aria-label={'Color for option ' + (i + 1)} value={color}
             onChange={e => setChart({ ...chart, colors: chart.colors.map((value, j) => j === i ? e.target.value : value) })} /></label>

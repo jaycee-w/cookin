@@ -173,7 +173,7 @@ export function ImportPanel({ workspace, connections, slack, hosts, demo, source
             onChange={event => setPreview({ ...preview, item: { ...preview.item, excerpts: preview.item.excerpts.map((value, i) => i === index ? { ...value, text: event.target.value } : value) } })} />}
         </div>)}
       </div>
-      {!demo && <label className="checkbox"><input type="checkbox" checked={preview.item.modelAllowed} onChange={event => setPreview({ ...preview, item: { ...preview.item, modelAllowed: event.target.checked } })} /> Approve selected excerpts for the workspace’s model</label>}
+      {!demo && <label className="checkbox"><input type="checkbox" checked={preview.item.modelAllowed} onChange={event => setPreview({ ...preview, item: { ...preview.item, modelAllowed: event.target.checked } })} /> Allow AI to read the selected excerpts</label>}
       <div className="actions"><button className="button primary" disabled={busy || (!selection.length && preview.item.coverage !== 'metadata')}>Save evidence</button>
         <button className="button outline" type="button" onClick={() => { setPreview(null); setScanPages([]); setSelectedPages([]); }}>Cancel</button></div>
     </form>}

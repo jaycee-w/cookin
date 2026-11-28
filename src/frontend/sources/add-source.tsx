@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { workspaceRequest, useTask } from '@/frontend/common/workspace-client';
+import { Data, Event, LinkIcon, News, Podcast, Social, Video } from '@/frontend/common/icons';
 import type { DetectedSource } from '@/backend/sources/source-detect';
 import { catalogBundles, catalogSources, type CatalogBundle, type CatalogSource } from '@/shared/source-catalog';
 import { coverageLabels, type SourceCoverage } from '@/shared/source-health';
@@ -19,6 +20,7 @@ const tiles: { id: Tile; label: string; hint: string }[] = [
   { id: 'social', label: 'Bluesky', hint: 'A public account' },
   { id: 'data', label: 'Data feed', hint: 'JSON or PostgreSQL' },
 ];
+const tileIcons = { link: LinkIcon, news: News, podcast: Podcast, video: Video, event: Event, social: Social, data: Data } as const;
 const tileFormat: Partial<Record<Tile, SourceFormat>> = { news: 'news', podcast: 'podcast', video: 'video' };
 const placeholders: Partial<Record<Tile, string>> = {
   link: 'https://example.com/blog', news: 'https://example.com/feed', podcast: 'https://feeds.example.com/podcast',
@@ -143,7 +145,7 @@ export function AddSource({ workspace, admin, connections, decisions = [], sets 
   const cadenceAndAi = <>
     <label>Check for updates<select name="cadence" defaultValue={editing?.cadence ?? 'daily'}><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
     <label className="checkbox"><input type="checkbox" name="analysis" defaultChecked={editing?.analysis_allowed ?? false} />
-      <span>Let Cookin AI read updates from this source<br /><small className="muted">Updates still need your review before they reach a chat or a forecast.</small></span></label>
+      <span>Allow AI to read updates from this source<br /><small className="muted">Updates still need your review before they reach a chat or a forecast.</small></span></label>
   </>;
 
   if (bundle) return <form className="stack" onSubmit={event => { event.preventDefault(); submitBundle(new FormData(event.currentTarget)); }}>
@@ -182,8 +184,11 @@ export function AddSource({ workspace, admin, connections, decisions = [], sets 
 
   return <div className="stack">
     <div className="source-tiles" role="radiogroup" aria-label="Source type">
-      {tiles.map(item => <button key={item.id} type="button" role="radio" aria-checked={tile === item.id} className="source-tile"
-        onClick={() => setTile(item.id)}><strong>{item.label}</strong><small>{item.hint}</small></button>)}
+      {tiles.map(item => {
+        const Icon = tileIcons[item.id];
+        return <button key={item.id} type="button" role="radio" aria-checked={tile === item.id} className="source-tile"
+          onClick={() => setTile(item.id)}><Icon size={18} /><strong>{item.label}</strong><small>{item.hint}</small></button>;
+      })}
     </div>
     {placeholders[tile] && <form className="source-link" onSubmit={event => { event.preventDefault(); detect(); }}>
       <label>Link<input type="url" required value={link} onChange={event => setLink(event.target.value)} placeholder={placeholders[tile]} /></label>

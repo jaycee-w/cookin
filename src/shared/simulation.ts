@@ -28,6 +28,20 @@ function sampleEffect(value: Assumption, draw: number) {
     : high - Math.sqrt((1 - draw) * width * (high - likely));
 }
 
+/**
+ * The month-horizon extra effect of every simulated scenario for one option,
+ * in draw order. `simulate()` sorts these; the landing page animates them.
+ */
+export function drawEffects(option: DecisionInput['options'][number], seed: number) {
+  const draw = random(optionSeed(seed, option.id));
+  return Array.from({ length: DRAW_COUNT }, () => {
+    // Draw both variables for every trial so editing risk preserves the random stream.
+    const execution = draw();
+    const effect = sampleEffect(option.assumption, draw());
+    return execution < option.assumption.risk / 100 ? 0 : effect;
+  });
+}
+
 export function simulate(input: DecisionInput, seed: number) {
   const statusQuo = Array.from({ length: input.horizon + 1 }, (_, month) => ({
     month,
@@ -38,13 +52,7 @@ export function simulate(input: DecisionInput, seed: number) {
     : value <= input.target;
 
   const options = input.options.map(option => {
-    const draw = random(optionSeed(seed, option.id));
-    const effects = Array.from({ length: DRAW_COUNT }, () => {
-      // Draw both variables for every trial so editing risk preserves the random stream.
-      const execution = draw();
-      const effect = sampleEffect(option.assumption, draw());
-      return execution < option.assumption.risk / 100 ? 0 : effect;
-    }).sort((a, b) => a - b);
+    const effects = drawEffects(option, seed).sort((a, b) => a - b);
     const valueAt = (month: number, effect: number) =>
       statusQuo[month].value + effect * month / input.horizon;
     const series = statusQuo.map(({ month }) => ({

@@ -13,10 +13,11 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   if (await identity()) redirect(destination);
   return <><PublicNavigation /><main className="site-width standalone-page">
     <section className="panel sign-in-panel stack">
+      <p className="eyebrow">Team workspaces</p>
       <h1>Sign in to Cookin’</h1>
       <p className="muted">Use the email address your team invited, or create your own workspace.</p>
       <SignIn google={googleAuth} local={localAuth} destination={destination} />
-      <Link href="/demo">Explore the public demo</Link>
+      <Link className="plain" href="/demo">Explore the public demo without signing in</Link>
     </section>
   </main></>;
 }

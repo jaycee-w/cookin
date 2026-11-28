@@ -81,3 +81,16 @@ test('YouTube watches resolve channel tabs and explicit playlists', () => {
   assert.equal(youtubeLocator('https://www.youtube.com/watch?v=abc&list=PL_xyz'), 'PL_xyz');
   assert.throws(() => youtubeLocator('https://www.youtube.com/watch?v=abc'), /YouTube handle/);
 });
+
+test('validation errors name fields, not schema paths', async () => {
+  const { validationMessage } = await import('../../src/backend/workspaces/validation-message');
+  const { decisionInput } = await import('../../src/shared/decision-schema');
+  const { sampleDecision } = await import('../../src/shared/packaging-sample');
+  const bad = structuredClone(sampleDecision);
+  bad.options[1].assumption.risk = 140;
+  const parsed = decisionInput.safeParse(bad);
+  assert.equal(parsed.success, false);
+  const message = validationMessage({ ...parsed.error!.issues[0], path: ['input', ...parsed.error!.issues[0].path] });
+  assert.match(message, /^Option 2 · Chance it changes nothing · /);
+  assert.doesNotMatch(message, /options\.|assumption|input/);
+});

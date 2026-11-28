@@ -16,7 +16,7 @@ export const watchDraft = z.object({
   cadence: z.enum(['daily', 'weekly']),
   active: z.boolean().default(true),
   connectionId: z.uuid().nullable(),
-  /** "Let Cookin AI read updates from this source": new items arrive with model analysis allowed. */
+  /** "Allow AI to read updates from this source": new items arrive with model analysis allowed. */
   analysisAllowed: z.boolean().default(false),
 });
 

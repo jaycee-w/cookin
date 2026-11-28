@@ -7,7 +7,7 @@ export const assumptionFields = [
   { key: 'low', label: 'Low' },
   { key: 'likely', label: 'Most likely' },
   { key: 'high', label: 'High' },
-  { key: 'risk', label: 'Chance of no additional impact (%)' },
+  { key: 'risk', label: 'Chance it changes nothing (%)' },
 ] as const;
 
 export function AssumptionFields({ value, onChange, name, metric }: {

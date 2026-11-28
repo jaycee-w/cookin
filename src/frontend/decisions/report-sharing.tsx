@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ResultTable } from '@/frontend/decisions/simulation-chart';
 import { workspaceRequest, useTask } from '@/frontend/common/workspace-client';
+import { External } from '@/frontend/common/icons';
 import type { Run } from '@/backend/decisions/decision-records';
 import type { Connection } from '@/backend/integrations/provider-connections';
 
@@ -41,10 +42,10 @@ export function Sharing({ workspace, run, connections, demo, datawrapperApproved
   const aggregates = run.result?.options.map(option => <p key={option.id}>{option.name} · {Math.round(option.targetHit * 1000) / 10}%</p>);
   if (!open) return <button className="button outline" onClick={() => setOpen(true)}>{demo ? 'Preview report and export' : 'Share or export'}</button>;
   return <section className="panel stack" aria-label="Share saved run">
-    <div className="section-heading"><h2>Share this run</h2><button className="plain" onClick={() => setOpen(false)}>Close</button></div>
+    <div className="section-heading"><h2>Share this run</h2><button className="button quiet small" onClick={() => setOpen(false)}>Close</button></div>
     {!demo && <section className="stack" aria-label="Export saved simulation">
       <h3>Export this saved simulation</h3>
-      <p className="caption">Choose a connected app. Datawrapper receives the option labels and target hit rates for an unpublished chart.</p>
+      <p className="caption">Choose a connected app. Datawrapper receives the option labels and each option’s chance of hitting the target, for an unpublished chart.</p>
     {available.length > 0 && <form className="stack" onSubmit={event => {
       event.preventDefault();
       if (!connection || !confirm || chartBlocked) return;
@@ -83,10 +84,10 @@ export function Sharing({ workspace, run, connections, demo, datawrapperApproved
     <details className="evidence-box"><summary>Preview what recipients can see</summary>
       <p>{run.input.question}</p><p className="caption">The report shows the forecast, target, and confirmed assumptions. Evidence and rationale stay in the workspace.</p>
       {run.result && <ResultTable input={run.input} result={run.result} />}
-      <p><a href={report} target="_blank" rel="noreferrer">Open report preview ↗</a></p>
+      <p><a href={report} target="_blank" rel="noreferrer">Open report preview <External size={12} /></a></p>
     </details>
     {demo ? <details className="evidence-box"><summary>Preview aggregate export</summary>
-      <p className="caption">A connected Datawrapper account receives these option labels and target hit rates.</p>
+      <p className="caption">A connected Datawrapper account receives these option labels and chances of hitting the target.</p>
       {aggregates}
     </details> : <details className="evidence-box"><summary>Share report access</summary><form className="actions" onSubmit={event => {
       event.preventDefault();
@@ -109,7 +110,7 @@ export function Sharing({ workspace, run, connections, demo, datawrapperApproved
       setNotice('Report link copied.');
     })}>Copy report link</button></div>
 </details>}
-    {delivery?.receipt?.url && <a href={delivery.receipt.url} target="_blank" rel="noreferrer">Open Datawrapper draft ↗</a>}
+    {delivery?.receipt?.url && <a href={delivery.receipt.url} target="_blank" rel="noreferrer">Open Datawrapper draft <External size={12} /></a>}
     {delivery && delivery.status !== 'sent' && <p className="warning">{delivery.receipt?.error ?? 'Delivery status is uncertain. Check the destination before sending again.'}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}

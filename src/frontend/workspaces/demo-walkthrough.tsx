@@ -5,7 +5,9 @@ import { defaultChart, decisionInput, type DecisionInput } from '@/shared/decisi
 import { sampleDecision, sampleEvidence, sampleObservedValue, sampleResult, sampleSeed } from '@/shared/packaging-sample';
 import { metricValue, simulate } from '@/shared/simulation';
 import { AssumptionFields } from '@/frontend/decisions/assumption-fields';
-import { requestJSON, useTask } from '@/frontend/common/workspace-client';
+import { ArrowRight, ArrowUpRight } from '@/frontend/common/icons';
+import { resultLabels } from '@/frontend/common/result-copy';
+import { useDemoLaunch } from './use-demo-launch';
 import { ResultTable, SimulationChart } from '@/frontend/decisions/simulation-chart';
 
 const steps = ['Compare options', 'Review a market signal', 'Record an outcome'];
@@ -26,33 +28,27 @@ export function Demo() {
   const month = observedOption.series[input.horizon];
   const original = sampleResult.options[1].targetHit;
   const delta = Math.round(result.options[1].targetHit * 100) - Math.round(original * 100);
-  const workspace = useTask();
-
-  function openWorkspace(newDecision = false) {
-    void workspace.task(async () => {
-      const { destination } = await requestJSON<{ destination: string }>('/api/demo/session', {});
-      const path = newDecision ? new URL('new', new URL(destination, window.location.origin)).pathname : destination;
-      window.location.assign(path);
-    });
-  }
+  const workspace = useDemoLaunch();
+  const openWorkspace = workspace.launch;
 
   return <main className="demo-page site-width">
-    <div className="page-intro">
-      <p className="eyebrow status-line"><span className="status-dot" /> Interactive demo · Fictional data</p>
-      <div className="section-heading demo-intro">
-        <div><h1>{sampleDecision.question}</h1><p>A six-month packaging decision for a fictional SaaS team.</p></div>
-        <div className="stack demo-launch">
-          <button className="button primary" disabled={workspace.busy} onClick={() => openWorkspace(true)}>Try Simulate <span aria-hidden="true">↗</span></button>
-          <button className="button outline small" disabled={workspace.busy} onClick={() => openWorkspace()}>Open sample workspace</button>
-          <p className="caption">No sign-in required. Changes are saved for 24 hours.</p>
-        </div>
+    <div className="demo-intro">
+      <div>
+        <p className="eyebrow"><span className="status-dot" /> Guided demo · Fictional data</p>
+        <h1>{sampleDecision.question}</h1>
+        <p className="lede">A six-month packaging decision for a fictional SaaS team. Compare the options, review a market update, then record what happened.</p>
       </div>
-      {workspace.error && <p className="error top-gap" role="alert">{workspace.error}</p>}
+      <div className="demo-launch">
+        <button className="button primary" disabled={workspace.busy} onClick={() => openWorkspace(true)}>Try Simulate <ArrowUpRight /></button>
+        <button className="button outline small" disabled={workspace.busy} onClick={() => openWorkspace()}>Open the sample workspace</button>
+        <p className="caption">No sign-in. Changes are kept for 24 hours.</p>
+      </div>
     </div>
+    {workspace.error && <p className="error" role="alert">{workspace.error}</p>}
     <nav aria-label="Quick walkthrough steps" className="step-tabs">
       {steps.map((label, index) => <button key={label} type="button" className={step === index ? 'active' : ''}
         aria-current={step === index ? 'step' : undefined} onClick={() => { setStep(index); setError(''); }}>
-        <span>{index + 1}</span>{label}
+        <span>{String(index + 1).padStart(2, '0')}</span>{label}
       </button>)}
     </nav>
     <div className="demo-grid">
@@ -65,7 +61,7 @@ export function Demo() {
         <div className="chart-meta">Baseline <strong>{metricValue(input.baseline, input.unit)}</strong><span />Target <strong>{metricValue(input.target, input.unit)}</strong></div>
         <SimulationChart input={input} result={result} preset={preset} />
         <ResultTable input={input} result={result} />
-        <p className="caption">1,500 draws per option. Target hit rates depend on the assumptions shown.</p>
+        <p className="caption">1,500 scenarios per option. Chances of hitting the target depend on the assumptions shown.</p>
       </section>
       <aside className="panel demo-scenario">
         {step === 0 && <>
@@ -73,10 +69,10 @@ export function Demo() {
           <h2>What we know today</h2>
           {sampleEvidence.slice(0, 2).map(item => <div key={item.title} className="evidence-snippet"><h3>{item.title}</h3>
             <p>{item.excerpts[0].text}</p><span>{item.origin}</span></div>)}
-          <button className="button primary full" onClick={() => setStep(1)}>Review a new signal <span aria-hidden="true">→</span></button>
+          <button className="button primary full" onClick={() => setStep(1)}>Review a market update <ArrowRight /></button>
         </>}
         {step === 1 && <>
-          <p className="panel-eyebrow">Market signal</p>
+          <p className="panel-eyebrow">Market update</p>
           <h2>{sampleEvidence[2].title}</h2>
           <p>{sampleEvidence[2].excerpts[0].text}</p>
           <p className="caption">This update may weaken the case for moving all reporting behind Enterprise.</p>
@@ -92,8 +88,8 @@ export function Demo() {
             <AssumptionFields value={draft} name="Move to Enterprise" onChange={setDraft} />
             {error && <p className="error" role="alert">{error}</p>}
             <div className="stack-actions"><button className="button primary full">Compare with original run</button>
-              {comparison && <p className="notice" role="status">Target hit rate moved from {Math.round(original * 100)}% to {Math.round(result.options[1].targetHit * 100)}% ({delta > 0 ? '+' : ''}{delta} percentage points).</p>}
-              {comparison && <button type="button" className="button outline full" onClick={() => setStep(2)}>Record an outcome →</button>}
+              {comparison && <p className="notice" role="status">{resultLabels.targetHit} moved from {Math.round(original * 100)}% to {Math.round(result.options[1].targetHit * 100)}% ({delta > 0 ? '+' : ''}{delta} percentage points).</p>}
+              {comparison && <button type="button" className="button outline full" onClick={() => setStep(2)}>Record an outcome <ArrowRight /></button>}
             </div>
           </form>
         </>}
@@ -107,7 +103,7 @@ export function Demo() {
             <label>Observed monthly revenue (USD)<input type="number" step="any" required value={observed}
               onChange={event => { setObserved(event.target.value); setActual(null); }} /></label>
             <button className="button primary full">Record outcome</button>
-            {actual !== null && <p className="notice" role="status">{metricValue(actual, input.unit)} was {actual >= month.low && actual <= month.high ? 'within' : 'outside'} the simulated range for {observedOption.name}.</p>}
+            {actual !== null && <p className="notice" role="status">{metricValue(actual, input.unit)} was {actual >= month.low && actual <= month.high ? 'within' : 'outside'} the likely range (80%) for {observedOption.name}.</p>}
           </form>
         </>}
       </aside>

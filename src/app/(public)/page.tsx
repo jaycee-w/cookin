@@ -1,55 +1,140 @@
 import Link from 'next/link';
-import { Brand, PublicNavigation } from '@/frontend/common/brand';
-import { SimulationChart } from '@/frontend/decisions/simulation-chart';
-import { sampleDecision, sampleResult } from '@/shared/packaging-sample';
+import { PublicNavigation, SiteFooter } from '@/frontend/common/brand';
+import { ArrowRight, Eye, formatIcons, Lock, Quote } from '@/frontend/common/icons';
+import { dataColors } from '@/frontend/marketing/data-colors';
+import { HeroCanvas } from '@/frontend/marketing/hero-canvas';
+import { LiveDemo } from '@/frontend/marketing/live-demo';
+import { ChatMock, EvidenceMock, ResultsMock, UpdateMock } from '@/frontend/marketing/product-mocks';
+import { RevealOnScroll } from '@/frontend/marketing/reveal';
+import { sampleDecision } from '@/shared/packaging-sample';
 
-const workflow = [
-  { title: 'Bring the evidence together', text: 'Import usage and billing data, team notes, and requirements. Follow industry sources for changes that affect your roadmap.', symbol: '↳' },
-  { title: 'Compare the options', text: 'Set a target and test each proposal under assumptions your team can inspect and edit.', symbol: '≈' },
-  { title: 'Revisit the decision', text: 'See which assumption a new signal could change. Compare runs and review what happened after you shipped.', symbol: '↻' },
+const steps = [
+  { title: 'Describe the call', text: 'Write the decision and the options the way you would in a doc. Cookin’ asks for the metric, the baseline and the records it needs.', mock: <ChatMock /> },
+  { title: 'Bring your evidence', text: 'Attach billing and usage exports, notes and specs, and follow the sources your market reads. You decide what the AI may read.', mock: <EvidenceMock /> },
+  { title: 'Compare likely ranges', text: 'A seeded simulation shows each option’s likely range and its chance of hitting the target. Save a version; revise it when the evidence moves.', mock: <ResultsMock /> },
+];
+
+// Coverage is stated exactly; see docs/source-monitoring.md.
+const sourceTypes = [
+  { format: 'news', label: 'News', text: 'Blogs, newsletters and release notes. Article text for new items when the page allows.' },
+  { format: 'podcast', label: 'Podcasts', text: 'Show notes, and published transcripts when a feed links one. No audio transcription.' },
+  { format: 'video', label: 'YouTube', text: 'Titles and descriptions from public channels and playlists. Captions are not read.' },
+  { format: 'event', label: 'Events', text: 'Conference bundles: the organizer’s feeds and pages, grouped with dates.' },
+  { format: 'social', label: 'Bluesky', text: 'Public posts from an account you choose.' },
+  { format: 'data', label: 'Data feeds', text: 'A JSON feed or a read-only PostgreSQL view you connect.' },
+] as const;
+
+const trust = [
+  { icon: Lock, title: 'Your workspace stays yours', text: 'Every record is scoped to its workspace and checked against membership. Shared reports use per-run grants and leave out source excerpts.' },
+  { icon: Eye, title: 'The AI reads only what you allow', text: 'Each file and each source carries its own permission. New updates wait for your review before they reach a chat or a forecast.' },
+  { icon: Quote, title: 'Every number keeps its basis', text: 'Each input records where it came from: a quoted source excerpt, a calculation, an estimate, or the person who typed it.' },
 ];
 
 export default function Home() {
   return <>
-    <PublicNavigation />
+    <PublicNavigation sections />
+    <RevealOnScroll />
     <main>
       <section className="hero">
-        <div className="site-width hero-grid">
+        <div className="site-width">
           <div className="hero-copy">
-            <p className="eyebrow"><span className="status-dot" /> A decision workspace for product teams</p>
-            <h1>Simulate product decisions with company data and market signals</h1>
-            <p className="hero-description">Compare competing proposals, see which assumptions drive the result, and revisit the call when new evidence comes in.</p>
+            <p className="eyebrow"><span className="status-dot" /> Decision simulation for SaaS product teams</p>
+            <h1>Run the decision before you make it.</h1>
+            <p className="hero-sub">Put the options, your company’s data and the sources you trust in one place. Cookin’ shows each option’s likely range, so the room argues about the same numbers.</p>
             <div className="hero-actions">
-              <Link className="button primary" href="/demo">Try the demo <span aria-hidden="true">↗</span></Link>
-              <span className="muted">Fictional data · No sign-in</span>
+              <Link className="button primary" href="/demo">Try the live demo <ArrowRight /></Link>
+              <Link className="button outline" href="/workspace">Sign in</Link>
+              <span className="caption">No sign-in for the demo · Fictional data</span>
             </div>
           </div>
-          <div className="hero-visual">
-            <div className="chart-card hero-chart">
-              <div className="chart-card-top"><span><i /> Sample decision</span><span>6-month horizon</span></div>
-              <div className="hero-chart-inner">
-                <h2>{sampleDecision.question}</h2>
-                <div className="chart-eyebrow"><span>Monthly recurring revenue</span><span>Target $1.05M</span></div>
-                <SimulationChart input={sampleDecision} result={sampleResult} preview />
-              </div>
-              <div className="signal-preview">
-                <span className="signal-symbol" aria-hidden="true">↻</span>
-                <div><strong>Market signal</strong><p>A competitor added reporting to its mid-tier plan.</p></div>
-              </div>
+          <figure className="hero-figure">
+            <div className="hero-figure-head">
+              <span><span className="eyebrow">Sample decision</span><br /><strong>{sampleDecision.question}</strong></span>
+              <ul className="legend-inline" aria-label="Options">
+                {sampleDecision.options.map((option, index) => <li key={option.id}><i style={{ background: dataColors[index] }} />{option.name}</li>)}
+              </ul>
             </div>
+            <HeroCanvas />
+            <figcaption>Each line is one of 1,500 seeded scenarios per option, from today to month {sampleDecision.horizon}. The heavy lines are the medians.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section className="section" id="demo">
+        <div className="site-width">
+          <div className="section-intro reveal">
+            <p className="eyebrow">Live demo</p>
+            <h2>Move an assumption. Watch the odds move.</h2>
+            <p>This is the engine the product runs. Change how much moving reports to Enterprise could add, and how likely it is to change nothing at all.</p>
+          </div>
+          <div className="reveal"><LiveDemo /></div>
+        </div>
+      </section>
+
+      <section className="section" id="how-it-works">
+        <div className="site-width">
+          <div className="section-intro reveal">
+            <p className="eyebrow">How it works</p>
+            <h2>From a contested call to a version everyone can check.</h2>
+            <p>Built for product leads at 51–1,000-person B2B SaaS companies: the teams that have the data, but not an analyst for every decision.</p>
+          </div>
+          <div className="steps">
+            {steps.map((step, index) => <article className="step-card reveal" key={step.title}>
+              <div className="step-copy"><p className="eyebrow">Step {index + 1}</p><h3>{step.title}</h3><p>{step.text}</p></div>
+              {step.mock}
+            </article>)}
           </div>
         </div>
       </section>
-      <section className="site-width workflow" id="workflow">
-        <h2>From the first proposal to the next review</h2>
-        <div className="workflow-grid">
-          {workflow.map(step => <article key={step.title}>
-            <span className="workflow-symbol" aria-hidden="true">{step.symbol}</span>
-            <h3>{step.title}</h3><p>{step.text}</p>
-          </article>)}
+
+      <section className="section" id="sources">
+        <div className="site-width split">
+          <div className="stack reveal">
+            <div className="section-intro">
+              <p className="eyebrow">Sources and updates</p>
+              <h2>Know when the evidence moves.</h2>
+              <p>Follow the sources your market reads. New items that match a decision arrive as updates. Review one, and Cookin’ shows which assumption it could change.</p>
+            </div>
+            <ul className="source-types">
+              {sourceTypes.map(({ format, label, text }) => {
+                const Icon = formatIcons[format];
+                return <li key={format}><Icon /><strong>{label}</strong><span>{text}</span></li>;
+              })}
+            </ul>
+          </div>
+          <div className="reveal"><UpdateMock /></div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="site-width works-with reveal">
+          <p className="eyebrow">Works with</p>
+          <p>Slack <span>·</span> Linear <span>·</span> Notion <span>·</span> Datawrapper</p>
+        </div>
+      </section>
+
+      <section className="section" id="trust">
+        <div className="site-width">
+          <div className="section-intro reveal">
+            <p className="eyebrow">Trust</p>
+            <h2>Evidence you can audit, not a black box.</h2>
+          </div>
+          <div className="trust-grid reveal">
+            {trust.map(({ icon: Icon, title, text }) => <article key={title}><Icon size={20} /><h3>{title}</h3><p>{text}</p></article>)}
+          </div>
+        </div>
+      </section>
+
+      <section className="closing">
+        <div className="site-width reveal">
+          <h2>Bring your next contested call.</h2>
+          <div className="hero-actions">
+            <Link className="button primary" href="/demo">Try the live demo <ArrowRight /></Link>
+            <Link className="button outline" href="/workspace">Sign in with Google</Link>
+          </div>
         </div>
       </section>
     </main>
-    <footer className="public-footer"><div className="site-width"><Brand /><span>A Stanford CS 177 project</span><Link href="/demo">Try the demo ↗</Link></div></footer>
+    <SiteFooter />
   </>;
 }

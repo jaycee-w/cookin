@@ -1,0 +1,83 @@
+/*
+ * Design tokens. Every color, size, radius, shadow and timing in the other
+ * stylesheets comes from here. The four data colors are the only accents;
+ * status colors are tints of them.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces and ink */
+  --canvas: #f6f5f2;
+  --surface: #ffffff;
+  --surface-sunken: #efede8;
+  --ink: #0d0d0d;
+  --ink-2: #4b4a46;
+  --ink-3: #85837d;
+  --hairline: #e6e4df;
+  --hairline-strong: #d3d0c8;
+  --scrim: rgb(13 13 13 / 40%);
+
+  /* Data colors: options 1–4 in charts, and the only accent hues */
+  --data-1: #1d7f80;
+  --data-2: #c46a1b;
+  --data-3: #5b4fc4;
+  --data-4: #b0306a;
+  --data-1-tint: #e6f1f1;
+  --data-2-tint: #f8ede3;
+  --data-3-tint: #ecebf8;
+  --data-4-tint: #f6e7ee;
+
+  /* Status, derived from the data colors */
+  --positive: var(--data-1);
+  --positive-tint: var(--data-1-tint);
+  --caution: #9a5214;
+  --caution-tint: var(--data-2-tint);
+  --negative: var(--data-4);
+  --negative-tint: var(--data-4-tint);
+
+  /* Type */
+  --font-sans: var(--font-instrument), 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, 'SF Mono', Menlo, monospace;
+  --text-xs: 12px;
+  --text-s: 13px;
+  --text-m: 15px;
+  --text-l: 18px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-display: clamp(44px, 6.4vw, 88px);
+  --tracking-display: -0.035em;
+  --tracking-tight: -0.02em;
+  --tracking-mono: 0.06em;
+
+  /* 8 px spacing scale (space-half for hairline offsets only) */
+  --space-half: 4px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+  --space-8: 64px;
+  --space-10: 80px;
+  --space-12: 96px;
+  --space-16: 128px;
+
+  /* Three radii */
+  --radius-s: 8px;
+  --radius-m: 16px;
+  --radius-pill: 999px;
+
+  /* One elevation */
+  --shadow: 0 1px 2px rgb(13 13 13 / 4%), 0 12px 32px -16px rgb(13 13 13 / 18%);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 240ms;
+  --duration-slow: 640ms;
+
+  /* Layout */
+  --page-width: 1240px;
+  --gutter: clamp(16px, 4vw, 48px);
+  --app-nav-height: 56px;
+}

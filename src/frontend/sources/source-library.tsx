@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { workspaceRequest, useTask } from '@/frontend/common/workspace-client';
 import { SimulateDialog } from '@/frontend/decisions/simulate-dialog';
+import { Plus } from '@/frontend/common/icons';
 import { AddSource } from './add-source';
 import { SourceCard } from './source-card';
 import type { ConnectionOption, DecisionOption, Source, SourceSet } from './source-types';
@@ -18,7 +19,7 @@ export function SourceLibrary({ workspace, admin, demo, connections, decisions, 
   return <div className="stack">
     <section className="panel stack">
       <div className="section-heading"><h2>Sources</h2>
-        {!demo && <button type="button" className="button primary small" onClick={() => { setNotice(''); setDialog('add'); }}>Add source</button>}</div>
+        {!demo && <button type="button" className="button primary small" onClick={() => { setNotice(''); setDialog('add'); }}><Plus size={14} /> Add source</button>}</div>
       <p className="caption">News, podcasts, YouTube channels and events your team follows. New items become updates for the decisions they match.</p>
       {notice && <p className="notice" role="status">{notice}</p>}
       {sources.length ? <ul className="source-list">{sources.map(source =>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { PublicNavigation } from '@/frontend/common/brand';
+import { ArrowRight } from '@/frontend/common/icons';
 import { identity } from '@/backend/workspaces/workspace-access';
 import { rows } from '@/backend/infrastructure/postgres';
 import { WorkspaceCreate } from '@/frontend/workspaces/workspace-create';
@@ -18,13 +19,14 @@ export default async function Workspaces({ searchParams }: { searchParams: Promi
     [user.email],
   );
   return <><PublicNavigation /><main className="site-width standalone-page">
-    <div className="page-intro"><h1>Workspaces</h1><p>Signed in as {user.email}</p></div>
+    <div className="page-intro"><p className="eyebrow">Signed in as {user.email}</p><h1>Workspaces</h1></div>
     {query.create && <p className="error" role="alert">Could not create the workspace. Enter a name from 2 to 80 characters and try again.</p>}
     {state && <p className="warning">The integration was {state === 'cancelled' ? 'cancelled' : 'not connected'}. Open workspace settings to try again.</p>}
     <div className="content-grid">
-      <section className="panel"><h2>Your workspaces</h2>
-        {list.length ? <ul className="workspace-list">{list.map(item => <li key={item.id}>
-          <Link href={'/workspace/' + item.id}>{item.name}</Link><small>{item.role === 'admin' ? 'Admin' : 'Editor'}</small></li>)}</ul>
+      <section className="panel stack"><h2>Your workspaces</h2>
+        {list.length ? <ul className="decision-rows">{list.map(item => <li key={item.id}>
+          <Link className="decision-row" href={'/workspace/' + item.id}><span><strong>{item.name}</strong><small>{item.role === 'admin' ? 'Admin' : 'Editor'}</small></span>
+            <ArrowRight className="row-arrow" /></Link></li>)}</ul>
           : <p className="empty">Create a workspace or have a teammate invite {user.email}.</p>}
       </section>
       <WorkspaceCreate />

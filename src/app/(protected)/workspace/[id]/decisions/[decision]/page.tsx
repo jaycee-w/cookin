@@ -12,6 +12,7 @@ import { listEvidence, listPreviewEvidence } from '@/backend/evidence/evidence-s
 import { pageWorkspace } from '@/backend/workspaces/page-access';
 import { simulateChatEnabled } from '@/backend/decisions/simulate-chat';
 import { DecisionEditor } from '@/frontend/decisions/decision-editor';
+import { ArrowLeft } from '@/frontend/common/icons';
 
 const emptyDecision = (): DecisionInput => ({
   question: '', topic: '', metric: '', unit: '', baseline: NaN, target: NaN, monthlyTrend: NaN,
@@ -47,11 +48,11 @@ export default async function DecisionPage({ params, searchParams }: {
   const previous = reused ?? reuse?.draft;
   const input = record?.draft ?? (previous ? reusedDraft(previous, evidence.map(item => item.id)) : emptyDecision());
   return <>
-    <div className="page-intro decision-page-intro"><Link className="back-link" href={root}>← Decision library</Link>
+    <div className="decision-header"><div className="page-intro"><Link className="back-link" href={root}><ArrowLeft size={14} /> Decisions</Link>
       <h1>{record?.draft.question || 'New decision'}</h1>
       {reuse && <p>Based on <Link href={root + '/decisions/' + reuse.id}>{reuse.draft.question}</Link>. Edit the prefilled assumptions and evidence before saving.</p>}
       {record?.based_on_question && <p>Based on <Link href={root + '/decisions/' + record.based_on_id}>{record.based_on_question}</Link></p>}
-    </div>
+    </div></div>
     <DecisionEditor key={record?.id ?? ('new:' + (reuse?.id ?? ''))} workspace={workspace.id} decision={record ?? null}
       basedOn={reuse?.id} draft={input} runs={runs} updates={updates} outcomes={outcomes} choices={choices} evidence={evidence}
       preset={preset} connections={integrations} demo={workspace.demo} sources={sources} sets={sets} reviewUpdate={review}
