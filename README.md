@@ -65,7 +65,7 @@ COOKIN_SIMULATE_CHAT=1 npm run dev:local
 
 ```sh
 npm run check     # TypeScript
-npm test          # deterministic tests (92)
+npm test          # deterministic tests (93)
 npm run build     # production build
 npm run smoke     # HTTP regression; needs the local server and its disposable database
 ```
@@ -190,7 +190,6 @@ Since November 27, `Cookin/` is a local git repository: one branch per phase, me
 
 **Known open issues:**
 - The production dependency audit reports 63 advisories (37 high, 0 critical), mostly under the legacy Netlify async-workload tooling. A targeted cleanup is still open; passing functional checks is not a clean security audit.
-- **Reuse in a new decision** gives options new IDs but keeps the earlier provenance, so every evidence-led assumption shows “needs review” until it is re-analyzed or edited. This predates Phase 4.
 
 ## Next
 

@@ -3,7 +3,8 @@ import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { decisionInput, type DecisionInput } from '../../src/shared/decision-schema';
 import { sampleDecision } from '../../src/shared/packaging-sample';
-import { emptyAssumption, nextDecisionStep } from '../../src/shared/simulate-conversation';
+import { basisIssues, manualBasis } from '../../src/shared/forecast-provenance';
+import { emptyAssumption, nextDecisionStep, reusedDraft } from '../../src/shared/simulate-conversation';
 import { simulate } from '../../src/shared/simulation';
 
 test('guided replies build the same complete input and forecast as direct editing', () => {
@@ -50,4 +51,18 @@ test('missing or unsupported values remain open for another reply or manual corr
   assert.equal(effects.apply('3; 2; 1; 10'), null);
   assert.equal(effects.apply('1; 2; 3; 101'), null);
   assert.equal(effects.apply('1; 2; 3'), null);
+});
+
+test('reusing a decision keeps its supported assumptions and drops unavailable evidence', () => {
+  const kept = randomUUID();
+  const original = manualBasis(undefined, { ...sampleDecision, evidenceIds: [kept, randomUUID()] });
+  assert.deepEqual(basisIssues(original), []);
+  const reused = reusedDraft(original, [kept]);
+  assert.equal(reused.question, '');
+  assert.deepEqual(reused.evidenceIds, [kept]);
+  assert.deepEqual(reused.options.map(option => option.id), original.options.map(option => option.id));
+  assert.deepEqual(basisIssues(reused), []);
+  // The former behavior: fresh option IDs left every option assumption without its basis.
+  const renumbered = { ...reused, options: reused.options.map(option => ({ ...option, id: randomUUID() })) };
+  assert.ok(basisIssues(renumbered).length > 0);
 });

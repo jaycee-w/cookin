@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { id, type DecisionInput } from '@/shared/decision-schema';
 import { connectionList } from '@/backend/integrations/provider-connections';
 import { getPreset, findDecision, getRun, listRuns, listOutcomes, listChoices } from '@/backend/decisions/decision-records';
-import { emptyAssumption } from '@/shared/simulate-conversation';
+import { emptyAssumption, reusedDraft } from '@/shared/simulate-conversation';
 import { allowedHosts } from '@/backend/infrastructure/source-network';
 import { listSources, listSourceSets, workspaceHosts } from '@/backend/sources/source-library';
 import { listUpdates } from '@/backend/sources/update-inbox';
@@ -45,12 +45,7 @@ export default async function DecisionPage({ params, searchParams }: {
   const reuseRun = reuse && id.safeParse(query.run).success ? await getRun(workspace.id, query.run!) : null;
   const reused = reuseRun?.decision_id === reuse?.id ? reuseRun?.input : undefined;
   const previous = reused ?? reuse?.draft;
-  const input = record?.draft ?? (previous ? {
-    ...previous,
-    question: '',
-    evidenceIds: previous.evidenceIds.filter(source => evidence.some(item => item.id === source)),
-    options: previous.options.map(option => ({ ...option, id: randomUUID() })),
-  } : emptyDecision());
+  const input = record?.draft ?? (previous ? reusedDraft(previous, evidence.map(item => item.id)) : emptyDecision());
   return <>
     <div className="page-intro decision-page-intro"><Link className="back-link" href={root}>← Decision library</Link>
       <h1>{record?.draft.question || 'New decision'}</h1>

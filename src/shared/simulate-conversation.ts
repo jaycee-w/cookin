@@ -2,6 +2,18 @@ import { assumption, type DecisionInput } from './decision-schema';
 
 export const emptyAssumption = { low: NaN, likely: NaN, high: NaN, risk: NaN };
 
+/**
+ * The starting draft for "Reuse in a new decision": the question is cleared and
+ * evidence the new decision cannot use is dropped. Option IDs are kept. They are
+ * scoped to one decision, and forecast provenance refers to them
+ * (`option:<id>:<field>`), so new IDs would orphan every supported assumption.
+ * Model estimates that depended on the original question still ask for review
+ * under the new question, by design.
+ */
+export function reusedDraft(previous: DecisionInput, availableEvidence: readonly string[]): DecisionInput {
+  return { ...previous, question: '', evidenceIds: previous.evidenceIds.filter(id => availableEvidence.includes(id)) };
+}
+
 const numericPrompts = {
   baseline: 'What is the current baseline? Enter one number.',
   target: 'What numeric target are you aiming for?',
