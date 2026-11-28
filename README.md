@@ -15,7 +15,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 | --- | --- |
 | Phase 3, conversational Simulate | Live at [app.usecookin.com](https://app.usecookin.com) |
 | Phase 5, [managed model access](docs/managed-model-access.md) | Deployed November 27 as `phase5-2026-11-27`; online chat acceptance pending |
-| Phase 4, [source monitoring](docs/source-monitoring.md) | Implemented and accepted locally on branch `phase4-source-tracking`; deployment pending |
+| Phase 4, [source monitoring](docs/source-monitoring.md) | Live since November 27 (`phase4-2026-11-27`); scheduled refresh runs every 30 minutes (`cookin-jobs`) |
 | Phase 6, UI redesign | Next |
 
 The customer segment, repeat usage and willingness to pay are still pilot hypotheses.
@@ -107,7 +107,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 | Managed AI | `COOKIN_MANAGED_DEEPSEEK_API_KEY`, set by the owner as a server-only variable, and `COOKIN_MANAGED_AI_POLICY=open`. Allowance variables are in [managed model access](docs/managed-model-access.md#configuration) |
 | Connectors | Slack, Linear and Notion OAuth redirect to `/api/connect/:provider`; Slack interactions go to `/api/slack` |
 | Source hosts | Workspace admins admit hosts in the app. `COOKIN_SOURCE_HOSTS` and `COOKIN_POSTGRES_HOSTS` extend the global allowlists. Public-address and redirect checks always apply |
-| Background work | `npm run jobs:run` runs the sweep and due source refreshes, then exits. On Railway this is a cron service `cookin-jobs` (same source and database variables, `*/30 * * * *`). **It is not created yet**; until then sources refresh only through **Check now** |
+| Background work | Cron service **cookin-jobs** (ID `09e52999-e5db-452a-92ef-d076196cd62a`), created November 27:<br>• same source as `cookin-app`;<br>• start command `npm run jobs:run`, schedule `*/30 * * * *`, restart policy Never;<br>• variables are references only: `DATABASE_URL=${{cookin-app.DATABASE_URL}}`, `COOKIN_ENCRYPTION_KEY=${{cookin-app.COOKIN_ENCRYPTION_KEY}}`, `RAILPACK_PRUNE_DEPS=false`.<br>Deploy it with the same `railway up` command and `--service 09e52999-e5db-452a-92ef-d076196cd62a`; check runs with `railway cron list --service cookin-jobs` |
 | Source triage (optional) | `COOKIN_SOURCE_TRIAGE=1`, capped by `COOKIN_SOURCE_TRIAGE_DAILY` (default 60). Off |
 | Dependencies | `RAILPACK_PRUNE_DEPS=false`, which keeps `tsx` available for the migration runner |
 
@@ -121,7 +121,18 @@ Since November 27, `Cookin/` is a local git repository: one branch per phase, me
 
 ## Deployment and verification
 
-**Live release:** `phase5-2026-11-27`, prompt `simulate-chat-30`, deployed November 27, 2026. Its `sourceSha256` (`af588944…7afa`) at the product domain matched the local marker on November 27. Online chat acceptance belongs to the Phase 5 acceptance and is not recorded here yet.
+**Live release:** `phase4-2026-11-27`, prompt `simulate-chat-31`, deployed November 27, 2026.
+
+| Check | Result |
+| --- | --- |
+| Railway deployment | `51681a8d-47c3-44e9-887d-ff44d5794f71`: build, pre-deploy migration (applied `20261128000200_source_tracking`), health check. A later redeploy of the same release, `4aec3e85-0386-49d1-b8df-aa1e79079851` (22:48 PST, started outside this session), is the active deployment and passed its health check |
+| Release fingerprint | `6813022d…dc78` at the product domain matches the local marker (checked after both deployments) |
+| Scheduled refresh | `cookin-jobs` ran on schedule at 23:01 PST with no browser involved: `due=1 refreshed=1 newItems=10 newUpdates=5`, 2 seconds |
+| Signed-in workflow on the product domain | In the QA workspace: SaaStr added from the catalog and linked to a fictional decision. The scheduled run captured it (Healthy, full text, 10 items) and produced 5 updates, visible under Updates |
+| Database protection | No export was taken before this additive migration |
+| Not verified online | **Review impact → chat**: it uses managed AI, whose online acceptance belongs to Phase 5. Optional triage is off |
+
+**Phase 5 release** (`phase5-2026-11-27`): deployed November 27; its fingerprint `af588944…7afa` matched before Phase 4 replaced it. Online chat acceptance is not recorded here.
 
 **Phase 3 release** (`phase3-2026-11-27-r2`):
 
@@ -159,6 +170,6 @@ Since November 27, `Cookin/` is a local git repository: one branch per phase, me
 
 ## Next
 
-1. Complete the signed-in managed-AI chat-to-save acceptance on the product domain (Phase 5).
-2. Deploy Phase 4, then create the `cookin-jobs` cron service (owner approval) and observe a scheduled refresh with the browser closed.
+1. Complete the signed-in managed-AI chat-to-save acceptance on the product domain (Phase 5), including one **Review impact** → save with **Revised after**.
+2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
 3. **Phase 6.** A minimal, Square-like redesign of the app and a public landing page with a live demo.

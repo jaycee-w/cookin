@@ -281,7 +281,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 
 | Job | Today |
 | --- | --- |
-| Scheduled pass: sweep (expired demos, stuck estimates, expired tokens and evidence), due source refreshes, optional triage | `runDueJobs()` in `src/backend/jobs/run-due-jobs.ts`. Run by `npm run jobs:run` (Railway cron service `cookin-jobs`, every 30 minutes, once the owner creates it; see the README) and by the legacy Netlify scheduled function |
+| Scheduled pass: sweep (expired demos, stuck estimates, expired tokens and evidence), due source refreshes, optional triage | `runDueJobs()` in `src/backend/jobs/run-due-jobs.ts`. Run by `npm run jobs:run` (Railway cron service `cookin-jobs`, every 30 minutes) and by the legacy Netlify scheduled function |
 | Manual **Check now** | Inline in the request unless a Netlify worker is configured |
 | Legacy background estimate | Runs after the response (`after()`) unless a Netlify worker is configured; superseded by chat Thinking |
 

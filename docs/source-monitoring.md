@@ -180,7 +180,7 @@ COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres n
 ```
 
 **Where scheduled jobs run:**
-- **Railway:** a cron service `cookin-jobs` with the same source and database, start command `npm run jobs:run`, schedule `*/30 * * * *`. It runs only after the owner creates it; see the README for its current state.
+- **Railway:** the cron service `cookin-jobs` (same source, database and encryption variables by reference), start command `npm run jobs:run`, schedule `*/30 * * * *`. Created November 27; settings and run evidence are in the README.
 - **Netlify:** the legacy scheduled function `netlify/functions/schedule-watches.ts` calls the same `runDueJobs()`.
 
 **Manual dispatch** (`src/backend/infrastructure/job-dispatch.ts`):
