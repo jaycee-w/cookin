@@ -88,7 +88,9 @@ npm run ops:ai -- enable <workspace-id>   # approve under the 'approved' policy
 npm run ops:ai -- limit <workspace-id> 20
 ```
 
-Run these against production with the Railway CLI (`railway run npm run ops:ai -- …`).
+The script runs against `DATABASE_URL`. Production PostgreSQL has only a Railway private host, so `railway run` from a laptop cannot reach it. Two ways to work with production:
+- Run the script inside the service with `railway ssh --service cookin-app`. This needs an SSH key registered with Railway; `tsx` is installed because `RAILPACK_PRUNE_DEPS=false`.
+- Read the usage logs with `railway logs --service cookin-app`. Each line labeled `Simulate chat turn` carries the billing source, model, token counts and the turn’s `ledgerId`.
 
 **Incident response:**
 1. Set `COOKIN_MANAGED_AI_POLICY=off` to stop new managed turns.

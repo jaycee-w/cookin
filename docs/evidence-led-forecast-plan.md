@@ -1,6 +1,6 @@
 # Evidence, Forecasts and Traceability
 
-Updated November 27, 2026. Current Phase 3 contract. Conversation/mode details live in the [conversation architecture](simulate-language-plan.md); release status lives in the [README](../README.md#deployment-and-verification).
+Updated November 27, 2026. The current contract for every release since Phase 3. Conversation/mode details live in the [conversation architecture](simulate-language-plan.md); release status lives in the [README](../README.md#deployment-and-verification).
 
 ## What Cookin’ predicts
 

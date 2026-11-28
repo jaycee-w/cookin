@@ -51,7 +51,7 @@ Whether teams return because Cookin explains *why their view of a decision chang
 The rules live in `src/shared/source-health.ts`.
 
 **Decision page.**
-- **+ → Add sources**: follow an existing source or collection, or add a new one. Before the first save the follows are staged in the browser and created by `save-preview`, as before.
+- **+ → Add sources**: follow an existing source or collection, or add a new one. Before the first save the follows are staged in the browser and created by `save-preview`.
 - An **Updates** panel lists this decision’s updates, with the same three actions.
 - The saved-run view shows **Revised after** for every update whose review led to that run.
 
