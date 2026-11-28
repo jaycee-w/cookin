@@ -14,7 +14,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 | Stage | State |
 | --- | --- |
 | Phase 3, conversational Simulate | Live at [app.usecookin.com](https://app.usecookin.com) |
-| Phase 5, [managed model access](docs/managed-model-access.md) | Deployed November 27 as `phase5-2026-11-27`; online chat acceptance pending |
+| Phase 5, [managed model access](docs/managed-model-access.md) | Live; online chat acceptance passed November 27 |
 | Phase 4, [source monitoring](docs/source-monitoring.md) | Live since November 27 (`phase4-2026-11-27`); scheduled refresh runs every 30 minutes (`cookin-jobs`) |
 | Phase 6, UI redesign | Next |
 
@@ -130,9 +130,24 @@ Since November 27, `Cookin/` is a local git repository: one branch per phase, me
 | Scheduled refresh | `cookin-jobs` ran on schedule at 23:01 PST with no browser involved: `due=1 refreshed=1 newItems=10 newUpdates=5`, 2 seconds |
 | Signed-in workflow on the product domain | In the QA workspace: SaaStr added from the catalog and linked to a fictional decision. The scheduled run captured it (Healthy, full text, 10 items) and produced 5 updates, visible under Updates |
 | Database protection | No export was taken before this additive migration |
-| Not verified online | **Review impact → chat**: it uses managed AI, whose online acceptance belongs to Phase 5. Optional triage is off |
+| Not verified online | **Review impact → chat → save** ("Revised after") was not run on the product domain; managed AI itself passed (below). Optional triage is off |
 
-**Phase 5 release** (`phase5-2026-11-27`): deployed November 27; its fingerprint `af588944…7afa` matched before Phase 4 replaced it. Online chat acceptance is not recorded here.
+**Phase 5 release** (`phase5-2026-11-27`): deployed November 27; its fingerprint `af588944…7afa` matched before Phase 4 replaced it.
+
+**Managed AI, online acceptance** (November 27 PST, November 28 UTC, on the Phase 4 release):
+- Release `phase4-2026-11-27`, `sourceSha256` `6813022d…dc78`, Railway deployment `4aec3e85`. The live `/release.json` matches the local tree.
+- Railway variables set: `COOKIN_MANAGED_AI_POLICY=open` and `COOKIN_MANAGED_DEEPSEEK_API_KEY`. The user set the key; only variable names were checked, the value was never read.
+- Test workspace: new, fictional sample evidence, no model connection. `GET ai-status` returned available, source `cookin`, reason `ready`, 40/40 remaining.
+- Instant turn: `deepseek-v4-pro`, 17.1 s, 2 provider calls (1 repair), 15,473 input tokens (10,112 cached), 1,828 output tokens, about USD 0.0074 at off-peak rates.
+- Thinking turn: `deepseek-flash`, 15.4 s, 1 call, 8,261 input tokens (6,400 cached), 3,367 output tokens, about USD 0.0023. Prompt `simulate-chat-31`.
+- Flow: Ready to preview → preview → save → reload.
+  - The saved month-6 medians equal the preview ($224,174.89 and $208,984.95).
+  - The report preview returns 200 and shows the same median.
+  - The allowance went from 40 to 38 and still read 38 after reload.
+- Both turns were logged with billing `cookin` and a ledger ID (`model_requests` rows).
+- Not verified online:
+  - The `cost_micro_usd` column, because Postgres has only an internal host and no public endpoint. The costs above are computed from the logged usage with the shipped tariff.
+  - The allowance-exhausted and suspended messages. These need database access; PGlite tests cover them locally.
 
 **Phase 3 release** (`phase3-2026-11-27-r2`):
 
@@ -170,6 +185,6 @@ Since November 27, `Cookin/` is a local git repository: one branch per phase, me
 
 ## Next
 
-1. Complete the signed-in managed-AI chat-to-save acceptance on the product domain (Phase 5), including one **Review impact** → save with **Revised after**.
+1. Run one **Review impact** → chat → save with **Revised after** on the product domain.
 2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
 3. **Phase 6.** A minimal, Square-like redesign of the app and a public landing page with a live demo.
