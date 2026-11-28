@@ -16,14 +16,16 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 | 3 · Conversational Simulate | Live |
 | 4 · [Source monitoring](docs/source-monitoring.md) | Live; scheduled refresh every 30 minutes |
 | 5 · [Managed AI](docs/managed-model-access.md) | Live; online chat-to-save acceptance passed |
-| 6 · UI redesign and landing page | Next |
+| 6 · UI redesign and landing page | Built and accepted locally; deployment below |
 | 7 · Optional polish | Not started; scope to be agreed |
 
 ## Use the product
 
-Sign in with Google at [app.usecookin.com](https://app.usecookin.com), open or create a team workspace, and choose **New decision**. The fictional [demo](https://app.usecookin.com/demo) needs no sign-in and uses a guided flow, not a model.
+The [landing page](https://app.usecookin.com) has a live demo: its sliders rerun the simulation in the browser. Sign in with Google, open or create a team workspace, and choose **New decision**. The fictional [guided demo](https://app.usecookin.com/demo) needs no sign-in and uses a guided flow, not a model.
 
-1. **Describe the decision** in ordinary language. Attach company records or sources through **+ → Attach evidence**, before or after the decision is saved. Each file’s **Allow model analysis** setting decides what the model sees.
+The decision page puts the chat on the left and the context rail on the right (**Brief · Evidence · Updates**). The workflow bar above them shows **Draft → Preview → Saved** and the one next action.
+
+1. **Describe the decision** in ordinary language. Attach company records or sources through **+ → Attach evidence**, before or after the decision is saved. Each file’s **Allow AI to read** setting decides what the model sees.
 2. **Choose a mode.**
    - **Instant** is for discussion and reading facts.
    - **Thinking** (also offered as **Develop forecast · Thinking**) builds supported option estimates.
@@ -73,7 +75,7 @@ COOKIN_SIMULATE_CHAT=1 npm run dev:local
 
 ```sh
 npm run check     # TypeScript
-npm test          # deterministic tests (93)
+npm test          # deterministic tests (95)
 npm run build     # production build
 npm run smoke     # HTTP regression; needs the local server and its disposable database
 COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres npm run jobs:run   # one scheduled pass
@@ -97,16 +99,17 @@ Live model evaluations (`npm run benchmark:chat -- deepseek`, `tools/evaluation/
 | Provenance and simulation | [docs/evidence-led-forecast-plan.md](docs/evidence-led-forecast-plan.md) |
 | Managed AI | [docs/managed-model-access.md](docs/managed-model-access.md) |
 | Source monitoring | [docs/source-monitoring.md](docs/source-monitoring.md) |
+| Design language | `src/frontend/common/styles/tokens.css` and [architecture § Frontend modules](docs/architecture.md#5-frontend-modules) |
 
 **The engine.**
 - It runs 1,500 seeded draws per option.
 - Each option’s incremental effect is triangular (low/likely/high), set to zero in the modeled no-impact branch, and ramps linearly to the horizon over a fixed additive baseline trend.
-- Medians, middle-80% ranges and target hit rates are conditional on those inputs. They are not calibrated probabilities or proven causal effects.
+- Medians, likely ranges (the middle 80%) and chances of hitting the target are conditional on those inputs. They are not calibrated probabilities or proven causal effects.
 - Outcomes do not retrain the engine.
 
 ## Runtime and deployment
 
-The product domain serves the **cookin-app** service in Railway project `5a7ef326-74b3-4bbd-af15-799939df162f`, environment `production`. The project’s historical label is “Cookin Staging”. Both services use the project’s Railway PostgreSQL database, which has only a private host: `railway run` from a laptop cannot reach it (see [operations](docs/managed-model-access.md#operations)). Cloudflare manages DNS: `app` is a DNS-only CNAME to Railway. The landing/pricing experiment in `../Cookin-landing-page` is a separate project.
+The product domain serves the **cookin-app** service in Railway project `5a7ef326-74b3-4bbd-af15-799939df162f`, environment `production`. The project’s historical label is “Cookin Staging”. Both services use the project’s Railway PostgreSQL database, which has only a private host: `railway run` from a laptop cannot reach it (see [operations](docs/managed-model-access.md#operations)). Cloudflare manages DNS: `app` is a DNS-only CNAME to Railway. The product’s own landing page is `/`; the landing/pricing experiment in `../Cookin-landing-page` is a separate project.
 
 | Setting | Value |
 | --- | --- |
@@ -210,8 +213,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 1. Run one **Review impact** → chat → save with **Revised after** on the product domain.
 2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
-3. **Phase 6.** A minimal, Square-like redesign of the app and a public landing page with a live demo.
-4. **Phase 7 candidates**, to agree first:
+3. **Phase 7 candidates**, to agree first:
    - remove the legacy Netlify path and clean up dependencies;
    - retire the legacy background estimate;
    - mobile polish.

@@ -25,13 +25,13 @@ Request company observations, documents, periods and constraints. Cookin’ deve
 | --- | --- |
 | Missing facts | Continue in chat, add company data, or open Review to see named blockers |
 | Facts present; estimates/support incomplete | **Develop forecast · Thinking**, including with an empty composer, or **Review assumptions** |
-| Checked draft ready | **Review assumptions** or **Preview simulation** directly below the reply and in the workflow bar |
+| Checked draft ready | **Review assumptions** or **Preview simulation** directly below the reply; **Preview simulation** is the workflow bar’s one action |
 | Preview opened, not saved | Keep chatting, edit, or explicitly **Save simulation** |
 | Saved | **Export or share**, compare saved versions or continue chatting |
 
 Review opens partial drafts and displays Not supplied rather than hiding the entry or rendering NaN. Preview remains disabled while blocked. Its footer keeps the preview action visible below long explanations. Ready drafts suppress optional question cards that would distract from preview.
 
-The client prepares the deterministic result without database writes. Viewing the latest preview enables Save. A changed input invalidates the viewed preview; seed remains stable for comparisons. Server save rechecks the current source versions, engine, decision/prior-run ownership and watches, then recomputes the exact result in one idempotent transaction. Existing decisions append runs without overwriting history. The background estimate/confirm/run workflow remains separate.
+The client prepares the deterministic result without database writes. Viewing the latest preview enables Save. A changed input invalidates the viewed preview; seed remains stable for comparisons. Server save rechecks the current source versions, engine, decision/prior-run ownership and watches, then recomputes the exact result in one idempotent transaction. Existing decisions append runs without overwriting history. The legacy background estimate/confirm/run workflow keeps its backend, but its controls are hidden; only the demo’s prepared sample review still uses it.
 
 ## Turn endpoint and validation
 

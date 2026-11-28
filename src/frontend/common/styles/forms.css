@@ -62,7 +62,7 @@ form.actions { align-items: end; }
   background: var(--surface); color: var(--ink); box-shadow: var(--shadow); overflow: hidden;
 }
 .dialog[open] { display: flex; flex-direction: column; animation: dialog-in var(--duration-base) var(--ease); }
-.dialog::backdrop { background: var(--scrim); }
+.dialog::backdrop { background: rgb(13 13 13 / 40%); } /* literal: ::backdrop may not inherit custom properties */
 .dialog > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--hairline); }
 .dialog > header h2 { font-size: var(--text-l); }
 .dialog-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-3); }

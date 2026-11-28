@@ -11,7 +11,7 @@ Phase 5 · implemented November 27, 2026. Team members sign in and use AI withou
 | Workspace admin | **Settings → AI** shows the source and allowance. **Use your own API key (advanced)** switches the workspace to its own DeepSeek or Groq key (BYOK). |
 | Anonymous sample (`/demo`) | Guided flow; no model calls. |
 
-There is no first-send consent modal. Each file’s **Allow model analysis** permission still decides what the model sees.
+There is no first-send consent modal. Each file’s **Allow AI to read** permission still decides what the model sees.
 
 ## How a request is served
 

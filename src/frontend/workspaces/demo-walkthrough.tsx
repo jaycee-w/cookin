@@ -10,7 +10,7 @@ import { resultLabels } from '@/frontend/common/result-copy';
 import { useDemoLaunch } from './use-demo-launch';
 import { ResultTable, SimulationChart } from '@/frontend/decisions/simulation-chart';
 
-const steps = ['Compare options', 'Review a market signal', 'Record an outcome'];
+const steps = ['Compare options', 'Review a market update', 'Record an outcome'];
 
 export function Demo() {
   const [step, setStep] = useState(0);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Choice, Decision, Outcome, Run } from '@/backend/decisions/decision-records';
@@ -43,7 +43,9 @@ type Surface = 'draft' | 'review' | 'evidence' | 'watch';
  * Review impact) and lays out the panels: workflow bar, chat with the context
  * rail, the results card, export and the optional team outcome.
  */
-export function DecisionEditor({ workspace, decision, basedOn, draft: initialDraft, runs, updates, outcomes, choices, evidence, preset, connections, demo, sources, sets, reviewUpdate, hosts, admin, chatEnabled, datawrapperApproved }: {
+export function DecisionEditor({ header, workspace, decision, basedOn, draft: initialDraft, runs, updates, outcomes, choices, evidence, preset, connections, demo, sources, sets, reviewUpdate, hosts, admin, chatEnabled, datawrapperApproved }: {
+  /** Title and back link, rendered beside the decision tools. */
+  header: ReactNode;
   workspace: string; decision: Decision | null; basedOn?: string; draft: DecisionInput;
   runs: Run[]; updates: Update[]; outcomes: Outcome[]; choices: Choice[]; evidence: Evidence[]; preset: ChartPreset;
   connections: Pick<Connection, 'id' | 'label' | 'provider'>[];
@@ -257,10 +259,13 @@ export function DecisionEditor({ workspace, decision, basedOn, draft: initialDra
     onAttach={() => setSurface('evidence')} onFollow={() => setSurface('watch')} />;
 
   return <div className="decision-page">
-    {decision && <div className="actions decision-tools">
-      {run && showForm && <button className="button quiet small" onClick={() => setShowForm(false)}>View saved run</button>}
-      <Link className="button quiet small" href={root + 'new?reuse=' + decision.id + (run?.status === 'complete' ? '&run=' + run.id : '')}>Reuse in a new decision</Link>
-    </div>}
+    <div className="decision-header">
+      {header}
+      {decision && <div className="actions decision-tools">
+        {run && showForm && <button className="button quiet small" onClick={() => setShowForm(false)}>View saved run</button>}
+        <Link className="button quiet small" href={root + 'new?reuse=' + decision.id + (run?.status === 'complete' ? '&run=' + run.id : '')}>Reuse in a new decision</Link>
+      </div>}
+    </div>
     <WorkflowBar stage={stage} started={Boolean(input.question.trim())} reviewing={Boolean(usingReview)} action={action} busy={busy} />
     {samplePackaging && <details className="evidence-box"><summary>Try the full decision loop</summary>
       <ol>

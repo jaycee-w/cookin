@@ -1,9 +1,9 @@
 /* Decision page: workflow bar, chat, context rail, results, team outcome. */
-.decision-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
-.decision-header .page-intro { margin-bottom: 0; }
+.decision-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-1); }
+.decision-header .page-intro { flex: 1 1 480px; margin-bottom: 0; }
 .decision-header .page-intro h1 { font-size: clamp(26px, 2.6vw, 36px); }
 .decision-page { display: grid; gap: var(--space-2); min-width: 0; }
-.decision-tools { justify-content: flex-end; margin-top: calc(-1 * var(--space-2)); }
+.decision-tools { justify-content: flex-end; }
 
 /* Workflow bar: Draft → Preview → Saved, a status line and one primary action */
 .workflow-bar {
@@ -84,7 +84,7 @@
 
 .composer { position: relative; flex: none; width: min(100% - 32px, 760px); margin: var(--space-1) auto var(--space-2); padding: 12px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-m); background: var(--surface); transition: border-color var(--duration-fast) var(--ease); }
 .composer:focus-within { border-color: var(--ink); }
-.composer > .caption { margin-bottom: 6px; }
+.composer > .caption { margin-bottom: 4px; font-size: var(--text-xs); line-height: 1.45; }
 .composer textarea { display: block; width: 100%; min-height: 44px; max-height: 164px; padding: var(--space-1) var(--space-half); border: 0; border-radius: 0; background: transparent; line-height: 1.5; resize: none; }
 .composer textarea:focus-visible { outline: none; }
 .composer-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
@@ -100,10 +100,10 @@
 .add-menu-options button:hover, .add-menu-options button:focus-visible { background: var(--canvas); }
 .add-menu-options small, .key-hint { color: var(--ink-2); font-size: var(--text-xs); }
 .send-button.button { width: 36px; min-height: 36px; padding: 0; }
-.composer-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-1); }
-.chip-group { display: inline-flex; min-width: 0; max-width: 100%; }
+.composer-chips { display: flex; gap: 6px; margin: 0 0 var(--space-1); padding-bottom: 2px; overflow-x: auto; scrollbar-width: thin; }
+.chip-group { display: inline-flex; flex: none; }
 .chip {
-  display: inline-flex; align-items: center; gap: 6px; max-width: min(100%, 240px);
+  display: inline-flex; align-items: center; gap: 6px; max-width: 280px; flex: none;
   padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-pill);
   background: var(--canvas); font-size: var(--text-xs); font-weight: 500;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

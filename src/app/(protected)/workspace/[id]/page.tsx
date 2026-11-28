@@ -3,6 +3,8 @@ import { listDecisions } from '@/backend/decisions/decision-records';
 import { pageWorkspace } from '@/backend/workspaces/page-access';
 import { ArrowRight, Plus } from '@/frontend/common/icons';
 
+export const metadata = { title: 'Decisions' };
+
 export default async function DecisionLibrary({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ q?: string }>;
 }) {

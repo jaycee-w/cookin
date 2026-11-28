@@ -4,7 +4,6 @@ import { useRef, useState } from 'react';
 import type { DecisionInput, Evidence } from '@/shared/decision-schema';
 import { chatMessageLimit } from '@/shared/simulate-chat';
 import { ArrowUp, Close, Paperclip, Plus, Sources, Stop } from '@/frontend/common/icons';
-import { ModelDataUseNotice } from '@/frontend/evidence/data-use';
 import type { ChatSession } from './use-chat-session';
 
 /** The message box: attached-evidence chips, status lines, the + menu, Analyze, and Send / Stop / Retry. */
@@ -37,9 +36,8 @@ export function Composer({ session, input, chat, ready, busy, attached, hasWatch
       {attached.length > 3 && <button type="button" className="chip" onClick={onAttach}>+{attached.length - 3} more</button>}
     </div>}
     {chat && attached.length > 0 && <>
-      <ModelDataUseNotice />
-      {!sending && <p className="caption">{questions ? 'Answers, message and readable files are sent together.'
-        : 'Files attached. Add a message, or analyze the files the AI may read.'}
+      {!sending && <p className="caption">{questions ? 'Your answers, message, draft and the files the AI may read are sent to the AI model together.'
+        : 'Your message, draft and the files the AI may read are sent to the AI model. Add a message, or analyze those files.'}
         {questions && <> <button type="button" className="text-button" onClick={() => {
           const card = refs.history.current?.querySelector('.chat-questions');
           card?.scrollIntoView({ block: 'nearest' });

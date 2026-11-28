@@ -31,7 +31,7 @@ Whether teams return because Cookin explains *why their view of a decision chang
 | Files | The existing file, text, web, Linear, Notion and Slack import, plus the evidence library |
 | Company context | Brief and instructions. Admins edit; editors read |
 
-**Add source dialog.** Type tiles (Paste a link, News, Podcast, YouTube, Event, Bluesky, Data feed), the curated catalog, then one confirm step: name, optional topics, daily or weekly checks, links to decisions or collections, and **Let Cookin AI read updates from this source**.
+**Add source dialog.** Type tiles (Paste a link, News, Podcast, YouTube, Event, Bluesky, Data feed), the curated catalog, then one confirm step: name, optional topics, daily or weekly checks, links to decisions or collections, and **Allow AI to read updates from this source**.
 
 **Source card.**
 - A coverage label: Full text, Transcript, Show notes, Description or Headline only.
@@ -52,7 +52,7 @@ The rules live in `src/shared/source-health.ts`.
 
 **Decision page.**
 - **+ → Add sources**: follow an existing source or collection, or add a new one. Before the first save the follows are staged in the browser and created by `save-preview`.
-- An **Updates** panel lists this decision’s updates, with the same three actions.
+- The **Updates** tab of the context rail (Brief · Evidence · Updates) lists this decision’s updates, with the same three actions. In the saved view the rail sits under the results.
 - The saved-run view shows **Revised after** for every update whose review led to that run.
 
 ## Coverage: what Cookin actually reads

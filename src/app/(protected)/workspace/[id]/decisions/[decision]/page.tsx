@@ -20,6 +20,8 @@ const emptyDecision = (): DecisionInput => ({
   options: Array.from({ length: 2 }, () => ({ id: randomUUID(), name: '', description: '', assumption: { ...emptyAssumption } })),
 });
 
+export const metadata = { title: 'Decision' };
+
 export default async function DecisionPage({ params, searchParams }: {
   params: Promise<{ id: string; decision: string }>;
   searchParams: Promise<{ reuse?: string; run?: string; review?: string }>;
@@ -47,13 +49,13 @@ export default async function DecisionPage({ params, searchParams }: {
   const reused = reuseRun?.decision_id === reuse?.id ? reuseRun?.input : undefined;
   const previous = reused ?? reuse?.draft;
   const input = record?.draft ?? (previous ? reusedDraft(previous, evidence.map(item => item.id)) : emptyDecision());
+  const header = <div className="page-intro"><Link className="back-link" href={root}><ArrowLeft size={14} /> Decisions</Link>
+    <h1>{record?.draft.question || 'New decision'}</h1>
+    {reuse && <p>Based on <Link href={root + '/decisions/' + reuse.id}>{reuse.draft.question}</Link>. Edit the prefilled assumptions and evidence before saving.</p>}
+    {record?.based_on_question && <p>Based on <Link href={root + '/decisions/' + record.based_on_id}>{record.based_on_question}</Link></p>}
+  </div>;
   return <>
-    <div className="decision-header"><div className="page-intro"><Link className="back-link" href={root}><ArrowLeft size={14} /> Decisions</Link>
-      <h1>{record?.draft.question || 'New decision'}</h1>
-      {reuse && <p>Based on <Link href={root + '/decisions/' + reuse.id}>{reuse.draft.question}</Link>. Edit the prefilled assumptions and evidence before saving.</p>}
-      {record?.based_on_question && <p>Based on <Link href={root + '/decisions/' + record.based_on_id}>{record.based_on_question}</Link></p>}
-    </div></div>
-    <DecisionEditor key={record?.id ?? ('new:' + (reuse?.id ?? ''))} workspace={workspace.id} decision={record ?? null}
+    <DecisionEditor header={header} key={record?.id ?? ('new:' + (reuse?.id ?? ''))} workspace={workspace.id} decision={record ?? null}
       basedOn={reuse?.id} draft={input} runs={runs} updates={updates} outcomes={outcomes} choices={choices} evidence={evidence}
       preset={preset} connections={integrations} demo={workspace.demo} sources={sources} sets={sets} reviewUpdate={review}
       hosts={[...allowedHosts(), ...hosts]} admin={workspace.role === 'admin' && !workspace.demo} chatEnabled={simulateChatEnabled(workspace)} datawrapperApproved={workspace.datawrapper_approved} />
