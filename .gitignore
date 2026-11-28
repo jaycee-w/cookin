@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+.next/
+.netlify/
+.local/
+.npm-cache/
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+
+public/vendor/
+
+.next-local/
+
+# Local Claude Code settings
+.claude/settings.local.json

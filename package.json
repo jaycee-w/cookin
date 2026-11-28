@@ -1,0 +1,57 @@
+{
+  "name": "cookin-decision-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test tools/checks/*.test.ts",
+    "db:migrate": "node --env-file-if-exists=.env.local --import tsx tools/local/migrate-database.ts",
+    "benchmark": "node --env-file-if-exists=.env.local --import tsx tools/evaluation/model-benchmark.ts",
+    "benchmark:chat": "node --import tsx tools/evaluation/chat-benchmark.ts",
+    "dev:local": "node --env-file-if-exists=.env.local --import tsx tools/local/start-local.ts",
+    "postinstall": "node tools/local/prepare-browser-assets.mjs",
+    "smoke": "node --import tsx tools/checks/workspace-smoke.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@netlify/async-workloads": "latest",
+    "@netlify/database": "latest",
+    "@mozilla/readability": "^0.6.0",
+    "better-auth": "latest",
+    "exceljs": "^4.4.0",
+    "fast-xml-parser": "latest",
+    "ipaddr.js": "^2.3.0",
+    "jsdom": "^26.1.0",
+    "mammoth": "^1.10.0",
+    "next": "latest",
+    "papaparse": "^5.5.3",
+    "pdfjs-dist": "latest",
+    "pg": "^8.16.0",
+    "react": "latest",
+    "react-dom": "latest",
+    "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "vega": "^6.2.0",
+    "vega-lite": "^6.4.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^24.0.0",
+    "@types/papaparse": "^5.3.16",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "@electric-sql/pglite": "latest",
+    "@electric-sql/pglite-socket": "latest"
+  }
+}
