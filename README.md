@@ -121,20 +121,26 @@ Since November 27, `Cookin/` is a local git repository: one branch per phase, me
 
 ## Deployment and verification
 
-**Live release:** `phase4-2026-11-27-r2`, prompt `simulate-chat-31`, deployed November 27, 2026 at 23:11 PST (Railway deployment `cb9d9413-7c07-43d8-b2d8-ba5c0d8cfd48`). It is the Phase 4 release plus a sign-in rate-limit fix. Its `sourceSha256` `450f7491…a424` at the product domain matches the local marker.
+**Live release:** `phase4-2026-11-27-r3`, prompt `simulate-chat-31`, deployed November 27, 2026 at 23:19 PST (Railway deployment `69e21a47-729f-49e8-aced-811fbd4d1b05`, health check passed). It is r2 plus the reuse fix below. Its `sourceSha256` `9aa39657…97b7` at the product domain matches the local marker.
+- **Reuse fix.**
+  - **Reuse in a new decision** now keeps option IDs, so supported values keep their basis. Before, every assumption showed “needs review”.
+  - Model estimates that depended on the original question still ask for review.
+  - Live check in the QA workspace, unsaved: reusing the fictional packaging decision showed no review gaps and **Preview simulation** was enabled.
+
+**Previous release** `phase4-2026-11-27-r2`, deployed November 27 at 23:11 PST (Railway deployment `cb9d9413-7c07-43d8-b2d8-ba5c0d8cfd48`). It is the Phase 4 release plus a sign-in rate-limit fix. Its `sourceSha256` `450f7491…a424` matched the local marker.
 - **Sign-in rate-limit fix.**
   - Better Auth limits sign-in to 3 requests per 10 seconds per client IP.
   - Railway's `X-Forwarded-For` carries several hops, so Better Auth resolved no IP. Every visitor shared one bucket, and sessions recorded an empty IP.
   - Auth now reads Railway's `X-Real-IP` first (`workspace-access.ts`).
   - Live check: 3 sign-in requests with a fake `X-Real-IP` passed and the 4th returned 429. A different fake value and a request with no header were still 429, so the bucket follows the caller's real address, not a client-supplied header.
   - The "could not determine a client IP" warning no longer appears in the logs.
-- `cookin-jobs` still runs the `phase4-2026-11-27` source. The fix does not touch the jobs runner, and that service was not redeployed.
+- `cookin-jobs` still runs the `phase4-2026-11-27` source. Neither the r2 nor the r3 fix touches the jobs runner, and that service was not redeployed.
 
 **Phase 4 release** (`phase4-2026-11-27`), deployed November 27:
 
 | Check | Result |
 | --- | --- |
-| Railway deployment | `51681a8d-47c3-44e9-887d-ff44d5794f71`: build, pre-deploy migration (applied `20261128000200_source_tracking`), health check. A later redeploy of the same release, `4aec3e85-0386-49d1-b8df-aa1e79079851` (22:48 PST, started outside this session), is the active deployment and passed its health check |
+| Railway deployment | `51681a8d-47c3-44e9-887d-ff44d5794f71`: build, pre-deploy migration (applied `20261128000200_source_tracking`), health check. A later redeploy of the same release, `4aec3e85-0386-49d1-b8df-aa1e79079851` (22:48 PST, started outside this session), also passed its health check |
 | Release fingerprint | `6813022d…dc78` at the product domain matches the local marker (checked after both deployments) |
 | Scheduled refresh | `cookin-jobs` ran on schedule at 23:01 PST with no browser involved: `due=1 refreshed=1 newItems=10 newUpdates=5`, 2 seconds |
 | Signed-in workflow on the product domain | In the QA workspace: SaaStr added from the catalog and linked to a fictional decision. The scheduled run captured it (Healthy, full text, 10 items) and produced 5 updates, visible under Updates |
