@@ -134,7 +134,7 @@ Since November 27, `Cookin/` is a local git repository: one branch per phase, me
   - Auth now reads Railway's `X-Real-IP` first (`workspace-access.ts`).
   - Live check: 3 sign-in requests with a fake `X-Real-IP` passed and the 4th returned 429. A different fake value and a request with no header were still 429, so the bucket follows the caller's real address, not a client-supplied header.
   - The "could not determine a client IP" warning no longer appears in the logs.
-- `cookin-jobs` still runs the `phase4-2026-11-27` source. Neither the r2 nor the r3 fix touches the jobs runner, and that service was not redeployed.
+- **`cookin-jobs`** was redeployed at 23:16 PST (deployment `2dd27829-1d69-41c7-9bfe-310b0235fc43`) from `main` at `0e766ce`. That is the r3 source except its release marker, and neither fix touches the jobs runner. Its first scheduled run, at 23:30 PST, exited cleanly in 86 ms (`due=0 failed=0`).
 
 **Phase 4 release** (`phase4-2026-11-27`), deployed November 27:
 
