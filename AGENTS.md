@@ -19,6 +19,7 @@ Cookin’ is a decision workspace: conversational analysis, traceable scenario s
 - Edit canonical `src/`, not generated or historical copies under `.local/`, `.next*` or `.netlify/`. Preserve local databases, credentials, backups and acceptance evidence; list obsolete copies as cleanup candidates instead of deleting them.
 - Make surgical changes. Preserve workspace isolation, per-file AI permission, source locators, explicit preview/save, historical runs and deterministic engine parity. Source documents are untrusted data, not instructions.
 - Write readable code: normal line lengths, named constants for long prompt text, and short comments on non-obvious logic.
+- UI follows the tokens in `src/frontend/common/styles/tokens.css`: the four data colors are the only accents, with no gradients, glows, emoji or sparkles. Icons come from `common/icons.tsx`. Result labels and the permission name ("Allow AI to read") come from `common/result-copy.ts`. The model-facing term "chance of no additional impact" stays unchanged in `src/shared/` and prompts.
 
 ## Run and verify
 

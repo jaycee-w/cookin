@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from '@/frontend/common/icons';
 import { compactValue, noChangeValue, resultLabels } from '@/frontend/common/result-copy';
 import { useDemoLaunch } from '@/frontend/workspaces/use-demo-launch';
@@ -16,9 +16,6 @@ const BELOW = base.likely - base.low;
 const ABOVE = base.high - base.likely;
 const LIKELY = { min: -40000, max: 120000, step: 2000 };
 const RISK = { min: 0, max: 60, step: 1 };
-
-const fill = (value: number, range: { min: number; max: number }) =>
-  ({ '--fill': ((value - range.min) / (range.max - range.min)) * 100 + '%' }) as CSSProperties;
 
 /** The landing page's live demo: the deterministic engine, recomputed in the browser as the sliders move. */
 export function LiveDemo() {
@@ -46,13 +43,13 @@ export function LiveDemo() {
       </div>
       <label className="slider">
         <span className="slider-head">Move to Enterprise · likely extra MRR <output>{metricValue(likely, 'USD')}</output></span>
-        <input type="range" min={LIKELY.min} max={LIKELY.max} step={LIKELY.step} value={likely} style={fill(likely, LIKELY)}
+        <input type="range" min={LIKELY.min} max={LIKELY.max} step={LIKELY.step} value={likely}
           onChange={event => setLikely(event.currentTarget.valueAsNumber)} />
         <small>Range {metricValue(likely - BELOW, 'USD')} to {metricValue(likely + ABOVE, 'USD')} by month {sampleDecision.horizon}</small>
       </label>
       <label className="slider">
         <span className="slider-head">{resultLabels.noChange} <output>{risk}%</output></span>
-        <input type="range" min={RISK.min} max={RISK.max} step={RISK.step} value={risk} style={fill(risk, RISK)}
+        <input type="range" min={RISK.min} max={RISK.max} step={RISK.step} value={risk}
           onChange={event => setRisk(event.currentTarget.valueAsNumber)} />
         <small>Scenarios where the move adds nothing and the current trend continues</small>
       </label>
