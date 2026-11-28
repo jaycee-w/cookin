@@ -2,39 +2,56 @@ import { connectionList } from '@/backend/integrations/provider-connections';
 import { listDecisions } from '@/backend/decisions/decision-records';
 import { listEvidence } from '@/backend/evidence/evidence-store';
 import { allowedHosts } from '@/backend/infrastructure/source-network';
+import { getCompanyContext, listSources, listSourceSets, workspaceHosts } from '@/backend/sources/source-library';
+import { listUpdates } from '@/backend/sources/update-inbox';
 import { pageWorkspace } from '@/backend/workspaces/page-access';
-import { listWatches } from '@/backend/evidence/source-watches';
 import { ImportPanel } from '@/frontend/evidence/evidence-import';
 import { SourceApproval } from '@/frontend/evidence/evidence-approval';
-import { WatchPanel } from '@/frontend/evidence/watchlist-panel';
+import { CompanyContextForm } from '@/frontend/sources/company-context';
+import { SourceLibrary } from '@/frontend/sources/source-library';
+import { SourcesTabs } from '@/frontend/sources/sources-tabs';
+import { UpdatesList } from '@/frontend/sources/updates-list';
 
-export const metadata = { title: 'Sources and watchlists' };
+export const metadata = { title: 'Sources' };
 
 export default async function SourcesPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ slack?: string }>;
 }) {
   const { workspace, user } = await pageWorkspace((await params).id);
-  const [connections, decisions, evidence, watches] = await Promise.all([
-    connectionList(workspace.id, user.id), listDecisions(workspace.id), listEvidence(workspace.id), listWatches(workspace.id),
+  const [connections, decisions, evidence, sources, sets, updates, context, hosts] = await Promise.all([
+    connectionList(workspace.id, user.id), listDecisions(workspace.id), listEvidence(workspace.id), listSources(workspace.id),
+    listSourceSets(workspace.id), listUpdates(workspace.id, { limit: 80 }), getCompanyContext(workspace.id), workspaceHosts(workspace.id),
   ]);
   const slack = (await searchParams).slack;
-  return <>
-    <div className="page-intro"><p className="eyebrow">{workspace.name}</p><h1>Sources and watchlists</h1>
-      <p>Bring in team evidence and follow the sources that could change a decision.</p></div>
-    <div className="content-grid">
-      <ImportPanel workspace={workspace.id} connections={connections} slack={workspace.demo ? undefined : slack} hosts={allowedHosts()} demo={workspace.demo} />
-      <WatchPanel workspace={workspace.id} admin={workspace.role === 'admin' && !workspace.demo} connections={connections}
-        decisions={decisions.map(item => ({ id: item.id, title: item.draft.question }))} watches={watches} />
-    </div>
-    <section className="panel stack top-gap"><h2>Evidence library</h2>
+  const admin = workspace.role === 'admin' && !workspace.demo;
+  const decisionOptions = decisions.map(item => ({ id: item.id, title: item.draft.question }));
+  const files = <div className="stack">
+    <ImportPanel workspace={workspace.id} connections={connections} slack={workspace.demo ? undefined : slack} hosts={[...allowedHosts(), ...hosts]} demo={workspace.demo} />
+    <section className="panel stack"><h2>Evidence library</h2>
       {evidence.length ? evidence.map(item => <details className="evidence-box" key={item.id}>
-        <summary>{item.title} <span className="inline-label">{item.kind} · {item.coverage === 'metadata' ? 'Discovery metadata' : item.coverage}</span></summary>
+        <summary>{item.title} <span className="inline-label">{item.kind} · {item.coverage === 'metadata' ? 'Headline only' : item.coverage}</span></summary>
         <p className="caption">Imported {item.imported_at.slice(0, 10)}{item.publishedAt ? ' · Published ' + item.publishedAt.slice(0, 10) : ''}</p>
         {item.origin.startsWith('https://') ? <a href={item.origin} target="_blank" rel="noreferrer">Open original ↗</a> : <p>{item.origin}</p>}
         {item.transcriptUrl && <p><a href={item.transcriptUrl} target="_blank" rel="noreferrer">Open publisher transcript ↗</a></p>}
-        {item.excerpts.length ? item.excerpts.map((chunk, number) => <p key={number}><strong>{chunk.locator}</strong> · {chunk.text}</p>) : <p className="muted">Metadata only. Import permitted supporting text before using it as evidence.</p>}
+        {item.excerpts.length ? item.excerpts.map((chunk, number) => <p key={number}><strong>{chunk.locator}</strong> · {chunk.text}</p>) : <p className="muted">Headline only. Import permitted supporting text before using it as evidence.</p>}
         {!workspace.demo && item.coverage !== 'metadata' && <SourceApproval workspace={workspace.id} id={item.id} allowed={item.modelAllowed} />}
-      </details>) : <p className="empty">Imported evidence and watchlist updates will appear here.</p>}
+      </details>) : <p className="empty">Imported files and reviewed source updates will appear here.</p>}
     </section>
+  </div>;
+
+  return <>
+    <div className="page-intro"><p className="eyebrow">{workspace.name}</p><h1>Sources</h1>
+      <p>Follow the sources that could change a decision. New items arrive as updates; reviewed updates become evidence.</p></div>
+    <SourcesTabs tabs={[
+      { id: 'updates', label: 'Updates', count: updates.filter(update => update.status === 'new').length, content: <section className="panel stack">
+        <h2>Updates</h2>
+        <p className="caption">New items from your sources that match a decision. Review one to see whether an assumption should change.</p>
+        <UpdatesList workspace={workspace.id} updates={updates} showDecision emptyText="No new updates. Sources are checked on their daily or weekly schedule." />
+      </section> },
+      { id: 'sources', label: 'Sources', count: sources.length, content: <SourceLibrary workspace={workspace.id} admin={admin} demo={workspace.demo}
+        connections={connections} decisions={decisionOptions} sources={sources} sets={sets} /> },
+      { id: 'files', label: 'Files', content: files },
+      { id: 'context', label: 'Company context', content: <CompanyContextForm workspace={workspace.id} admin={admin} context={context} /> },
+    ]} />
   </>;
 }

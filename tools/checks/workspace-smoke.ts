@@ -121,14 +121,15 @@ try {
   assert.equal((await action({ ...follow, decision: otherDecision.id })).response.status, 400);
   assert.equal((await action(follow, outsider, b)).response.status, 400);
   assert.equal((await action({ action: 'invite', email: guest })).response.status, 200);
-  assert.equal((await action(follow, outsider)).response.status, 403);
+  assert.equal((await action(follow, outsider)).response.status, 200); // editors may follow sources (Phase 4)
   assert.equal((await action({ action: 'invite', email: guest, remove: true })).response.status, 200);
   for (let attempt = 0; attempt < 2; attempt++) assert.equal((await action(follow)).response.status, 200);
   const targets = await database.query('SELECT decision_id FROM watch_targets WHERE watch_id=$1', [watch.body.id]);
   assert.deepEqual(new Set(targets.rows.map(target => target.decision_id)), new Set([decision.id, reuseTarget.body.id]));
   assert.equal(targets.rowCount, 2);
+  // A distinct locator: staging an already-followed locator reuses that source instead of creating one.
   const pendingNew = { kind: 'new', input: {
-    title: 'Preview publisher watch', kind: 'publisher', locator: 'https://www.anthropic.com/news',
+    title: 'Preview publisher watch', kind: 'publisher', locator: 'https://www.anthropic.com/research',
     topics: ['reports'], cadence: 'weekly', connectionId: null, active: false,
   } };
   const savePreview = {
@@ -149,8 +150,10 @@ try {
   assert.equal((await action({ ...savePreview, watches: [
     ...savePreview.watches, { kind: 'new', input: { ...pendingNew.input, locator: 'http://example.com' } },
   ] })).response.status, 400);
+  // Editors may stage sources, but only on hosts the workspace admitted; a refusal rolls back the whole save.
+  const unadmitted = { kind: 'new', input: { ...pendingNew.input, kind: 'feed', locator: 'https://unadmitted-' + marker + '.example.org/feed' } };
   assert.equal((await action({ action: 'invite', email: guest })).response.status, 200);
-  assert.equal((await action(savePreview, outsider)).response.status, 403);
+  assert.equal((await action({ ...savePreview, watches: [unadmitted] }, outsider)).response.status, 403);
   assert.equal((await action({ action: 'invite', email: guest, remove: true })).response.status, 200);
   assert.deepEqual(await previewCounts(), beforePreview);
 
@@ -196,6 +199,46 @@ try {
   assert.deepEqual((await database.query('SELECT result FROM runs WHERE id=$1', [savedPreview.body.run.id])).rows[0].result, savedPreview.body.run.result);
   assert.deepEqual(await previewCounts(), { ...beforeRevision, runs: beforeRevision.runs + 1 });
   console.log('Passed saved simulation versions, exact preview parity, source review, decision boundaries, and idempotent retry.');
+
+  // Phase 4: host admission, company context, collections and the update inbox.
+  assert.equal((await action({ action: 'detect-source', url: 'https://10.0.0.1/feed' })).response.status, 400);
+  const contextInput = { companyBrief: 'Fictional B2B analytics company.', instructions: 'Report revenue in USD.' };
+  assert.equal((await action({ action: 'invite', email: guest })).response.status, 200);
+  const editorDetect = await action({ action: 'detect-source', url: unadmitted.input.locator }, outsider);
+  assert.equal(editorDetect.response.status, 403, JSON.stringify(editorDetect.body));
+  assert.equal((await action({ action: 'save-context', input: contextInput }, outsider)).response.status, 403);
+  assert.equal((await action({ action: 'invite', email: guest, remove: true })).response.status, 200);
+  assert.equal((await action({ action: 'save-context', input: contextInput }, outsider)).response.status, 404);
+  assert.equal((await action({ action: 'save-context', input: contextInput })).response.status, 200);
+  const storedContext = (await database.query('SELECT company_brief FROM workspace_context WHERE workspace_id=$1', [a])).rows[0];
+  assert.equal(storedContext.company_brief, contextInput.companyBrief);
+  const collection = await action({ action: 'save-source-set', input: { name: 'Smoke collection', kind: 'collection', watchIds: [watch.body.id], decisionIds: [] } });
+  assert.equal(collection.response.status, 200, JSON.stringify(collection.body));
+  assert.equal((await action({ action: 'follow-source-set', id: collection.body.id, decision: otherDecision.id })).response.status, 400);
+  assert.equal((await action({ action: 'follow-source-set', id: collection.body.id, decision: revisedPreview.decision })).response.status, 200);
+  const viaSet = await database.query('SELECT 1 FROM effective_watch_targets WHERE watch_id=$1 AND decision_id=$2', [watch.body.id, revisedPreview.decision]);
+  assert.equal(viaSet.rowCount, 1);
+  const update = { decision: revisedPreview.decision, evidence: updateSource.body.id };
+  assert.equal((await action({ action: 'dismiss-update', ...update }, outsider, b)).response.status, 404);
+  const draftBeforeDismiss = (await database.query('SELECT draft FROM decisions WHERE id=$1', [update.decision])).rows[0].draft;
+  assert.equal((await action({ action: 'dismiss-update', ...update })).response.status, 200);
+  assert.equal((await action({ action: 'dismiss-update', ...update })).response.status, 404);
+  assert.deepEqual((await database.query('SELECT draft FROM decisions WHERE id=$1', [update.decision])).rows[0].draft, draftBeforeDismiss);
+  assert.equal((await action({ action: 'review-impact', decision: decision.id, evidence: updateSource.body.id }, outsider, b)).response.status, 404);
+  assert.equal((await action({ action: 'review-impact', decision: decision.id, evidence: updateSource.body.id })).response.status, 200);
+  const impact = await database.query("SELECT s.status, d.draft FROM decision_signals s JOIN decisions d ON d.id=s.decision_id WHERE s.decision_id=$1 AND s.evidence_id=$2",
+    [decision.id, updateSource.body.id]);
+  assert.equal(impact.rows[0].status, 'attached');
+  assert.ok(impact.rows[0].draft.evidenceIds.includes(updateSource.body.id));
+  const headline = await action({ action: 'save-source', input: { title: 'Fictional headline', origin: 'https://www.anthropic.com/news/fictional',
+    sourceKey: 'smoke-headline:' + marker, kind: 'market', coverage: 'metadata', excerpts: [] } });
+  assert.equal(headline.response.status, 200, JSON.stringify(headline.body));
+  await database.query('UPDATE evidence_versions SET watch_id=$1 WHERE id=$2', [watch.body.id, headline.body.id]);
+  await database.query('INSERT INTO decision_signals (decision_id,evidence_id) VALUES ($1,$2)', [decision.id, headline.body.id]);
+  const headlineReview = await action({ action: 'review-impact', decision: decision.id, evidence: headline.body.id });
+  assert.equal(headlineReview.response.status, 400);
+  assert.match(headlineReview.body.message, /only a headline/);
+  console.log('Passed source host admission, company context, collections, Review impact, headline-only refusal and dismissal.');
   if (process.env.COOKIN_SMOKE_LIVE_WATCH === '1') {
     assert.equal((await action({ action: 'refresh-watch', id: watch.body.id })).response.status, 200);
     const status = (await database.query('SELECT status,last_error FROM watches WHERE id=$1', [watch.body.id])).rows[0];
@@ -311,6 +354,9 @@ try {
   const sampleRun = { action: 'create-run', decision: sample.decisionId, prior: original.id };
   assert.equal((await sampleAction({ ...sampleRun, input: updated, mode: 'simulate', requestId: randomUUID() })).response.status, 400);
   assert.equal((await sampleAction({ action: 'review-signal', decision: sample.decisionId, evidence: signal, status: 'attached' })).response.status, 200);
+  // The Updates panel's Review impact in the sample: attaches without granting AI access.
+  assert.equal((await sampleAction({ action: 'review-impact', decision: sample.decisionId, evidence: signal })).response.status, 200);
+  assert.equal((await database.query("SELECT item->>'modelAllowed' AS allowed FROM evidence_versions WHERE id=$1", [signal])).rows[0].allowed, 'false');
   const reviewed = await sampleAction({ ...sampleRun, input: updated, mode: 'estimate', requestId: randomUUID() });
   assert.equal(reviewed.response.status, 200, JSON.stringify(reviewed.body));
   assert.equal(reviewed.body.status, 'review');

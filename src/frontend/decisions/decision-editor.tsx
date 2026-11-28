@@ -13,12 +13,14 @@ import { ENGINE_VERSION, metricValue, simulate, type Simulation } from '@/shared
 import type { Choice, Decision, Outcome, Run } from '@/backend/decisions/decision-records';
 import type { Connection } from '@/backend/integrations/provider-connections';
 import { ImportPanel } from '@/frontend/evidence/evidence-import';
-import { WatchPanel, type StagedWatch, type Watch } from '@/frontend/evidence/watchlist-panel';
+import { DecisionSources } from '@/frontend/sources/decision-sources';
+import type { Source, SourceSet, StagedWatch, Update } from '@/frontend/sources/source-types';
+import { UpdatesList } from '@/frontend/sources/updates-list';
 import { emptyAssumption } from '@/shared/simulate-conversation';
 import { DecisionContext } from './decision-context';
 import { SimulateDialog } from './simulate-dialog';
 import { restoreChatDraft } from '@/shared/simulate-chat';
-import { SimulateConversation, type ChatMessage, type ChatRequestContext } from './simulate-conversation';
+import { SimulateConversation, type ChatMessage, type ChatPrefill, type ChatRequestContext } from './simulate-conversation';
 import { requestChat } from './simulate-chat-client';
 import { aiStatusLine, useAiStatus } from '@/frontend/common/use-ai-status';
 import { Sharing } from './report-sharing';
@@ -31,7 +33,6 @@ type ForecastPreview = {
   seed: number; engineVersion: string; requestId: string;
 };
 
-type Signal = Evidence & { status: string };
 type ModelPreview = {
   provider: ModelProvider; model: string; privateAllowed: boolean; input: DecisionInput;
   evidence: { id: string; title: string; publishedAt: string | null; excerpts: { locator: string; text: string }[] }[];
@@ -39,14 +40,25 @@ type ModelPreview = {
 };
 
 const runDate = (value: Date) => new Date(value).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+
+/** The Thinking message prepared by "Review impact". The user reads it and sends it. */
+const reviewPrefill = (update: Update, key = update.id + ':' + Date.now()): ChatPrefill => ({
+  key, mode: 'thinking',
+  text: 'Review the impact of the source update "' + update.title + '"' + (update.watchTitle ? ' from ' + update.watchTitle : '') +
+    (update.publishedAt ? ' (' + update.publishedAt.slice(0, 10) + ')' : '') +
+    ' on this decision. Which assumptions should change, by how much, and on what basis? If it does not justify a change, say so.',
+});
 const evidenceOrigin = (item: Evidence) => item.origin.startsWith('https://')
   ? <a href={item.origin} target="_blank" rel="noreferrer">Open original ↗</a> : <span>{item.origin}</span>;
 
-export function DecisionEditor({ workspace, decision, basedOn, draft, runs, signals, outcomes, choices, evidence, preset, connections, demo, watches, hosts, admin, chatEnabled, datawrapperApproved }: {
+export function DecisionEditor({ workspace, decision, basedOn, draft, runs, updates, outcomes, choices, evidence, preset, connections, demo, sources, sets, reviewUpdate, hosts, admin, chatEnabled, datawrapperApproved }: {
   workspace: string; decision: Decision | null; basedOn?: string; draft: DecisionInput;
-  runs: Run[]; signals: Signal[]; outcomes: Outcome[]; choices: Choice[]; evidence: Evidence[]; preset: ChartPreset;
+  runs: Run[]; updates: Update[]; outcomes: Outcome[]; choices: Choice[]; evidence: Evidence[]; preset: ChartPreset;
   connections: Pick<Connection, 'id' | 'label' | 'provider'>[];
-  demo: boolean; watches: Watch[]; hosts: string[]; admin: boolean; chatEnabled: boolean; datawrapperApproved: boolean;
+  demo: boolean; sources: Source[]; sets: SourceSet[];
+  /** Evidence ID of an update opened from "Review impact" on the Sources page. */
+  reviewUpdate?: string;
+  hosts: string[]; admin: boolean; chatEnabled: boolean; datawrapperApproved: boolean;
 }) {
   const root = '/workspace/' + workspace + '/decisions/';
   const router = useRouter();
@@ -55,7 +67,11 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
   const draftRevision = useRef(0);
   const [chatPending, setChatPending] = useState(false);
   const { status: aiStatus, refresh: refreshAiStatus } = useAiStatus(workspace, chatEnabled);
-  const previewSeed = useRef<number | null>(null);
+  const latestRun = runs.find(item => item.status === 'complete');
+  const openedUpdate = reviewUpdate ? updates.find(update => update.id === reviewUpdate) : undefined;
+  // A review starts from the latest saved run with the same seed, so the new preview is comparable.
+  const previewSeed = useRef<number | null>(openedUpdate && latestRun ? Number(latestRun.seed) : null);
+  const [chatPrefill, setChatPrefill] = useState<ChatPrefill | undefined>(() => openedUpdate && reviewPrefill(openedUpdate, openedUpdate.id));
   const previewPanel = useRef<HTMLElement>(null);
   const sharingPanel = useRef<HTMLElement>(null);
   const focusForecast = useRef(false);
@@ -74,18 +90,17 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
   const focusSimulate = useRef(false);
   const [liveRuns, setRuns] = useState(runs);
   const [runId, setRunId] = useState(runs.find(r => r.status === 'complete')?.id ?? '');
-  const [prior, setPrior] = useState('');
+  const [prior, setPrior] = useState(openedUpdate ? latestRun?.id ?? '' : '');
   const [compareId, setCompareId] = useState<string>();
   const [publicConfirmed, setPublicConfirmed] = useState(false);
   const [review, setReview] = useState<Run | null>(runs.find(r => r.status === 'review') ?? null);
   const [usingReview, setUsingReview] = useState('');
   const [pending, setPending] = useState(runs.find(r => r.status === 'queued' || r.status === 'estimating')?.id ?? '');
   const [preview, setPreview] = useState<ModelPreview | null>(null);
-  const [showForm, setShowForm] = useState(!runId);
+  const [showForm, setShowForm] = useState(!runId || Boolean(openedUpdate));
   const [chartMode, setChartMode] = useState(preset.view);
   const [choice, setChoice] = useState(decision?.committed_option_id ?? '');
   const [rationale, setRationale] = useState(decision?.rationale ?? '');
-  const [signalStates, setSignalStates] = useState<Record<string, string>>({});
   const { task, busy, error, notice, setNotice } = useTask();
 
   const run = liveRuns.find(value => value.id === runId);
@@ -96,15 +111,17 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
   const workspaceEvidence = [...imported.filter(item => !evidence.some(saved => saved.id === item.id)), ...evidence]
     .map(item => analysisPermissions[item.id] === undefined ? item : { ...item, modelAllowed: analysisPermissions[item.id] });
   const evidenceList = workspaceEvidence.filter(item => item.coverage !== 'metadata' &&
-    !signals.some(signal => signal.id === item.id && (signalStates[signal.id] ?? signal.status) === 'new'));
+    !updates.some(update => update.id === item.id && update.status === 'new'));
   const attached = workspaceEvidence.filter(item => input.evidenceIds.includes(item.id));
-  const newSignals = signals.filter(signal => (signalStates[signal.id] ?? signal.status) === 'new').length;
+  const newUpdates = updates.filter(update => update.status === 'new').length;
   const matchingEvidence = evidenceList.filter(item => item.title.toLowerCase().includes(evidenceSearch.trim().toLowerCase()));
-  const following = watches.filter(watch => savedId && watch.decision_ids.includes(savedId));
+  const following = sources.filter(source => savedId && source.target_ids.includes(savedId));
   const chatWatchIds = [...new Set([
     ...following.map(item => item.id),
-    ...stagedWatches.flatMap(item => item.plan.kind === 'existing' ? [item.plan.watchId] : []),
+    ...stagedWatches.flatMap(({ plan }) => plan.kind === 'existing' ? [plan.watchId]
+      : plan.kind === 'set' ? sets.find(set => set.id === plan.setId)?.watch_ids ?? [] : []),
   ])].slice(0, 20).sort();
+  const revisedAfter = updates.filter(update => run && update.resultingRunId === run.id);
   const chatContext = JSON.stringify([[...input.evidenceIds].sort(), chatWatchIds]);
   const isReviewed = confirmedDraft?.input === input;
   const priorInput = liveRuns.find(value => value.id === prior)?.input;
@@ -236,6 +253,29 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
     setStagedWatches(items);
   }
 
+  /**
+   * "Review impact": the server attaches the update and lets Cookin AI read it;
+   * here the draft restarts from the latest saved run (same seed) with the
+   * update attached, and a Thinking message is prepared for the user to send.
+   */
+  async function reviewImpact(update: Update) {
+    if (!savedId) return;
+    await workspaceRequest(workspace, { action: 'review-impact', decision: savedId, evidence: update.id });
+    const base = run?.input ?? input;
+    const candidate = { ...base, evidenceIds: [...new Set([...base.evidenceIds, update.id])] };
+    if (run) { previewSeed.current = Number(run.seed); setPrior(run.id); }
+    setAnalysisPermissions(previous => ({ ...previous, [update.id]: !demo }));
+    editDraft(candidate); setReview(null); setUsingReview('');
+    if (demo) {
+      // The sample has no model chat; it uses the prepared sample assessment instead.
+      setShowForm(true);
+      await submitRun('estimate', candidate, run?.id ?? prior);
+      return;
+    }
+    setChatPrefill(reviewPrefill(update));
+    openSimulate();
+  }
+
   async function chat(message: string, history: ChatMessage[], context: ChatRequestContext) {
     const revision = draftRevision.current;
     setChatPending(true);
@@ -346,8 +386,8 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
     </section>
     {samplePackaging && <details className="evidence-box"><summary>Try the full decision loop</summary>
       <ol>
-        <li>Open <Link href={'/workspace/' + workspace + '/sources'}>Sources</Link> to preview a sample CSV or refresh the Fieldwork watch.</li>
-        <li>Return to the decision and select <strong>Assess impact</strong>. Load the sample suggestions, review the assumptions, and run a simulation to compare with the original.</li>
+        <li>Open <Link href={'/workspace/' + workspace + '/sources#sources'}>Sources</Link> to preview a sample CSV or check the Fieldwork source.</li>
+        <li>Return to the decision and select <strong>Review impact</strong> on the update. Load the sample suggestions, review the assumptions, and run a simulation to compare with the original.</li>
         <li>Select a saved run and record the team decision. Use the sample billing close to compare an outcome with the original forecast, or log an interim result for the new run.</li>
       </ol>
     </details>}
@@ -363,10 +403,10 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
 
     <div hidden={!showForm} inert={!decision && busy}>
       <div className="simulate-workspace" ref={simulateWorkspace} tabIndex={-1}>
-        <SimulateConversation input={input} demo={demo} onPatch={patchDraft} attached={attached} hasWatchSources={chatWatchIds.length > 0}
+        <SimulateConversation input={input} demo={demo} onPatch={patchDraft} attached={attached} hasWatchSources={chatWatchIds.length > 0} prefill={chatPrefill}
           onAttach={() => openEvidence()} onFollow={() => setSurface('watch')} onReview={openReview} onPreview={usingReview ? openReview : openForecast}
           onDraft={() => setSurface('draft')} busy={busy} ready={ready} contextKey={chatContext} onChat={chatEnabled ? chat : undefined} aiNote={aiStatusLine(aiStatus)} />
-        <DecisionContext input={input} evidence={attached} workspace={workspace} watches={following} pendingWatches={stagedWatches} newSignals={newSignals}
+        <DecisionContext input={input} evidence={attached} workspace={workspace} watches={following} pendingWatches={stagedWatches} newUpdates={newUpdates}
           onAttach={() => openEvidence()} onFollow={() => setSurface('watch')} />
       </div>
     </div>
@@ -401,14 +441,11 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
       </div>
     </SimulateDialog>}
 
-    {surface === 'watch' && <SimulateDialog key="watch" title="Follow a source" onDismiss={closeSurface}>
+    {surface === 'watch' && <SimulateDialog key="watch" title="Add sources" onDismiss={closeSurface}>
       <div className="stack">
-        {input.metric.trim() && <p className="caption">This decision tracks {input.metric.trim()}.</p>}
-        {savedId ? <>
-          {!admin && <p className="caption">{demo ? 'The sample uses fictional watches.' : 'A workspace admin can add or link watches.'}</p>}
-          <WatchPanel workspace={workspace} admin={admin} connections={connections} decisions={[]} watches={watches} target={savedId} hasTargetSignals={signals.length > 0} onReviewSignal={closeSurface} />
-        </> : <WatchPanel workspace={workspace} admin={admin} connections={connections} decisions={[]} watches={watches}
-          allowedHosts={hosts} pending={{ items: stagedWatches, onChange: updateStagedWatches, allowSample: demo }} />}
+        {input.metric.trim() && <p className="caption">Updates are matched against this decision’s question, {input.metric.trim()} and its options.</p>}
+        <DecisionSources workspace={workspace} admin={admin} demo={demo} connections={connections} sources={sources} sets={sets}
+          decision={savedId} pending={savedId ? undefined : { items: stagedWatches, onChange: updateStagedWatches }} />
       </div>
     </SimulateDialog>}
 
@@ -521,13 +558,13 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
           return item ? <p key={id}>{item.title} · {evidenceOrigin(item)}</p> : <p key={id}>An evidence item is unavailable.</p>;
         })}
       </details>}
-      {stagedWatches.length > 0 && <p className="caption">{stagedWatches.length} pending {stagedWatches.length === 1 ? 'follow' : 'follows'} will be linked on save.</p>}
+      {stagedWatches.length > 0 && <p className="caption">{stagedWatches.length} staged {stagedWatches.length === 1 ? 'source' : 'sources'} will be followed on save.</p>}
       {forecast.draft !== input && <p className="notice">The draft has changed. Review it again to update the preview.</p>}
       <div className="actions">
         <button type="button" className="button primary" disabled={busy || chatPending || !previewed} onClick={() => void task(saveForecast)}>Save simulation</button>
         <button type="button" className="button outline" disabled={busy} onClick={openSimulate}>Keep chatting</button>
         <button type="button" className="button outline" disabled={busy} onClick={() => setSurface('draft')}>Edit draft</button>
-        {stagedWatches.length > 0 && <button type="button" className="button outline" disabled={busy} onClick={() => setSurface('watch')}>Manage pending follows</button>}
+        {stagedWatches.length > 0 && <button type="button" className="button outline" disabled={busy} onClick={() => setSurface('watch')}>Manage sources</button>}
       </div>
     </section>}
 
@@ -546,6 +583,8 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
       </div>
       <p className="chart-meta">Baseline <strong>{metricValue(run.input.baseline, run.input.unit)}</strong><span />
         Target <strong>{metricValue(run.input.target, run.input.unit)}</strong><span />{run.input.horizon}-month horizon</p>
+      {revisedAfter.length > 0 && <p className="revised-after">Revised after: {revisedAfter.map((update, index) => <span key={update.id}>
+        {index ? ' · ' : ''}<a href="#source-updates">{update.title}</a>{update.watchTitle ? ' (' + update.watchTitle + ')' : ''}</span>)}</p>}
       <SimulationChart input={run.input} result={run.result} preset={{ ...preset, view: chartMode }} />
       <ResultTable input={run.input} result={run.result} evidence={run.evidence} />
       <p className="caption">{run.result.draws.toLocaleString('en-US')} draws per option. Target hit rates are conditional on these assumptions.</p>
@@ -576,36 +615,11 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
       <Sharing key={run.id} workspace={workspace} run={run} connections={connections} demo={demo} datawrapperApproved={datawrapperApproved} open={sharingOpen} onOpenChange={setSharingOpen} />
     </section>}
 
-    {signals.length > 0 && <section className="panel stack" id="watchlist-signals"><h2>Watchlist signals</h2>
-      {signals.map(signal => {
-        const status = signalStates[signal.id] ?? signal.status;
-        return <div key={signal.id} className="evidence-box stack">
-          <p><strong>{signal.title}</strong> <span className="inline-label">{signal.coverage === 'metadata' ? 'Discovery metadata' : signal.coverage} · {status}</span></p>
-          {evidenceOrigin(signal)}
-          {signal.publishedAt && <p className="caption">Published {signal.publishedAt.slice(0, 10)}</p>}
-          {signal.transcriptUrl && <a href={signal.transcriptUrl} target="_blank" rel="noreferrer">Open publisher transcript ↗</a>}
-          {signal.excerpts.slice(0, 2).map(chunk => <p key={chunk.locator}><strong>{chunk.locator}</strong> · {chunk.text}</p>)}
-          <div className="actions">
-            {signal.coverage !== 'metadata' && <button className="button outline small" disabled={busy} onClick={() => void task(async () => {
-              const previous = run?.input ?? input;
-              const candidate = { ...previous, evidenceIds: [...new Set([...previous.evidenceIds, signal.id])] };
-              editDraft(candidate); setShowForm(true); setUsingReview('');
-              await workspaceRequest(workspace, { action: 'review-signal', decision: decision!.id, evidence: signal.id, status: 'attached' });
-              setSignalStates(previous => ({ ...previous, [signal.id]: 'attached' }));
-              if (run?.id) setPrior(run.id);
-              if (demo) await submitRun('estimate', candidate, run?.id ?? prior);
-              else await prepare(candidate, run?.id ?? prior);
-            })}>Assess impact</button>}
-            {status === 'new' && <button className="plain" onClick={() => void task(async () => {
-              await workspaceRequest(workspace, { action: 'review-signal', decision: decision!.id, evidence: signal.id, status: 'reviewed' });
-              setSignalStates(previous => ({ ...previous, [signal.id]: 'reviewed' }));
-            })}>Mark reviewed</button>}
-            {signal.coverage === 'metadata' && <button className="button outline small" onClick={() => {
-              setShowForm(true); openEvidence(signal);
-            }}>Add supporting text</button>}
-          </div>
-        </div>;
-      })}
+    {decision && (updates.length > 0 || following.length > 0) && <section className="panel stack" id="source-updates">
+      <div className="section-heading"><h2>Updates</h2><button type="button" className="plain" onClick={() => setSurface('watch')}>Sources · {following.length}</button></div>
+      <p className="caption">New items from the sources this decision follows. Review one to see whether an assumption should change.</p>
+      <UpdatesList workspace={workspace} updates={updates} onReviewImpact={reviewImpact}
+        onAttached={update => toggleEvidence(update.id, true)} emptyText="No new updates for this decision." />
     </section>}
 
     {preview && <section className="panel stack" ref={modelPreviewPanel} tabIndex={-1} aria-label="Model request preview">
@@ -623,7 +637,7 @@ export function DecisionEditor({ workspace, decision, basedOn, draft, runs, sign
 
     {review?.assessment && <section className="panel stack">
       <h2>Review suggested assumptions</h2>
-      {demo && <p className="caption">A prepared example for this fictional signal. Review the citation and confirm or edit the suggestion before simulating.</p>}
+      {demo && <p className="caption">A prepared example for this fictional update. Review the citation and confirm or edit the suggestion before simulating.</p>}
       {review.assessment.options.map(suggestion => <div className="evidence-box" key={suggestion.optionId}>
         <h3>{review.input.options.find(o => o.id === suggestion.optionId)?.name}</h3>
         <p>{suggestion.rationale}</p>

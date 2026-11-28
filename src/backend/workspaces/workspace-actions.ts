@@ -1,19 +1,22 @@
 import { z } from 'zod';
 import { chartPreset, decisionInput, evidenceInput, id } from '../../shared/decision-schema';
 import { modelCatalog } from '../../shared/model-catalog';
-import { watchInput } from '../../shared/watch-schema';
+import { companyContextInput, sourceSetInput, watchInput } from '../../shared/watch-schema';
 import { sampleDecision, sampleEvidence } from '../../shared/packaging-sample';
 import { CookinError, requireAdmin, type Identity, type Workspace } from './workspace-access';
 import { pendingAction, saveConnection, tokenHash } from '../integrations/provider-connections';
 import { first, rows, transaction } from '../infrastructure/postgres';
 import { createRun, findDecision, getRun, outcomeInput, previewModel, recordChoice, recordOutcome, saveDecision } from '../decisions/decision-records';
 import { countDemoWrite } from './demo-sessions';
-import { listEvidence, previewWeb, storeEvidence } from '../evidence/evidence-store';
+import { previewWeb, storeEvidence } from '../evidence/evidence-store';
 import { integrationStart, oauthProviders, previewIntegration } from '../integrations/team-connectors';
 import { dispatch } from '../infrastructure/job-dispatch';
 import { privateModelEnabled } from '../decisions/model-assessment';
 import { deliver, grantAccess, grants, savePreset } from '../decisions/saved-reports';
-import { followWatch, refreshWatch, saveWatch } from '../evidence/source-watches';
+import { detectSource } from '../sources/source-detect';
+import { addCatalogBundle, followSet, followSource, saveCompanyContext, saveSource, saveSourceSet, workspaceHosts, type LibraryActor } from '../sources/source-library';
+import { refreshWatch } from '../sources/source-refresh';
+import { dismissUpdate, reviewImpact, reviewUpdate } from '../sources/update-inbox';
 import { savePreview, savePreviewInput } from '../decisions/save-preview';
 
 const email = z.email().transform(value => value.toLowerCase());
@@ -28,12 +31,21 @@ const actionSchema = z.discriminatedUnion('action', [
   xAction('choice', { requestId: id, decision: id, run: id, option: id, rationale: z.string().trim().min(3).max(2000) }),
   xAction('outcome', { decision: id, requestId: id, input: outcomeInput }),
   xAction('review-signal', { decision: id, evidence: id, status: z.enum(['reviewed', 'attached']) }),
+  xAction('review-impact', { decision: id, evidence: id }),
+  xAction('dismiss-update', { decision: id, evidence: id }),
   xAction('preview-source', { provider: z.enum(['web', 'linear', 'notion', 'slack']), locator: z.string().trim().min(1).max(700), connection: id.optional() }),
   xAction('evidence-approval', { id, allowed: z.boolean() }),
   xAction('save-source', { input: evidenceInput, previewToken: token.optional() }),
+  xAction('detect-source', { url: z.string().trim().min(8).max(600) }),
   xAction('save-watch', { input: watchInput, id: id.optional() }),
   xAction('follow-watch', { id, decision: id }),
   xAction('refresh-watch', { id }),
+  xAction('save-source-set', { input: sourceSetInput, id: id.optional() }),
+  xAction('follow-source-set', { id, decision: id }),
+  xAction('add-catalog-bundle', {
+    bundle: z.string().max(80), decisionIds: z.array(id).max(20), analysisAllowed: z.boolean(), cadence: z.enum(['daily', 'weekly']),
+  }),
+  xAction('save-context', { input: companyContextInput }),
   xAction('invite', { email, remove: z.boolean().default(false) }),
   xAction('oauth-start', { provider: oauthProviders }),
   xAction('save-connection', {
@@ -53,7 +65,7 @@ const actionSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
-const demoWrites = new Set(['save-decision', 'create-run', 'choice', 'outcome', 'review-signal', 'save-source', 'refresh-watch', 'preset']);
+const demoWrites = new Set(['save-decision', 'create-run', 'choice', 'outcome', 'review-signal', 'review-impact', 'dismiss-update', 'save-source', 'refresh-watch', 'preset']);
 
 export async function createWorkspace(user: Identity, raw: unknown) {
   const input = z.object({ name: z.string().trim().min(2).max(80), sample: z.boolean().optional() }).parse(raw);
@@ -73,6 +85,7 @@ export async function createWorkspace(user: Identity, raw: unknown) {
 export async function workspaceAction(workspace: Workspace, user: Identity, body: unknown) {
   const action = actionSchema.parse(body);
   const ws = workspace.id;
+  const actor: LibraryActor = { workspace: ws, userId: user.id, role: workspace.role, demo: workspace.demo };
   if (workspace.demo && action.action !== 'run-status' && action.action !== 'save-preview') {
     if (!demoWrites.has(action.action)) throw new CookinError('Use a signed-in team workspace for this action.', 403);
     await countDemoWrite(ws);
@@ -126,25 +139,9 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
     case 'outcome':
       await recordOutcome(ws, user.id, action.decision, action.requestId, action.input);
       return { ok: true };
-    case 'review-signal': {
-      const evidence = (await listEvidence(ws, [action.evidence]))[0];
-      if (!await findDecision(ws, action.decision) || !evidence) throw new CookinError('Signal not found.', 404);
-      if (action.status === 'attached' && evidence.coverage === 'metadata') throw new CookinError('Add supporting text before attaching this signal.');
-      return transaction(async client => {
-        const signal = await client.query("UPDATE decision_signals SET status=$3,reviewed_at=now() WHERE decision_id=$1 AND evidence_id=$2 RETURNING evidence_id",
-          [action.decision, action.evidence, action.status]);
-        if (!signal.rowCount) throw new CookinError('Signal not found.', 404);
-        if (action.status === 'attached') {
-          const record = (await client.query<{ draft: z.infer<typeof decisionInput> }>(
-            'SELECT draft FROM decisions WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [ws, action.decision],
-          )).rows[0];
-          const attached = { ...record.draft, evidenceIds: [...new Set([...record.draft.evidenceIds, action.evidence])] };
-          await client.query('UPDATE decisions SET draft=$3,updated_at=now() WHERE workspace_id=$1 AND id=$2',
-            [ws, action.decision, JSON.stringify(decisionInput.parse(attached))]);
-        }
-        return { ok: true };
-      });
-    }
+    case 'review-signal': return reviewUpdate(ws, action.decision, action.evidence, action.status);
+    case 'review-impact': return reviewImpact(workspace, action.decision, action.evidence);
+    case 'dismiss-update': return dismissUpdate(ws, action.decision, action.evidence);
     case 'preview-source': {
       if (action.provider === 'slack') {
         const found = await first<{ payload: unknown }>('SELECT payload FROM pending_actions WHERE token_hash=$1 AND workspace_id=$2 AND kind=\'slack-import\' AND expires_at>now()',
@@ -153,7 +150,7 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
         return { item: evidenceInput.parse(found.payload), token: action.locator };
       }
       const item = action.provider === 'web'
-        ? await previewWeb(action.locator)
+        ? await previewWeb(action.locator, await workspaceHosts(ws))
         : action.connection
           ? await previewIntegration(ws, user.id, action.provider, action.connection, action.locator)
           : null;
@@ -186,20 +183,32 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
         return storeEvidence(client, ws, workspace.demo ? { ...input, modelAllowed: false } : input);
       });
     }
+    case 'detect-source':
+      return detectSource(action.url, { hosts: await workspaceHosts(ws), admin: workspace.role === 'admin' });
     case 'save-watch':
-      requireAdmin(workspace);
-      return saveWatch(ws, action.input, action.id);
+      // Members may add sources; host admission rules are enforced in saveSource.
+      return transaction(client => saveSource(client, actor, action.input, action.id));
     case 'follow-watch':
-      requireAdmin(workspace);
-      return followWatch(ws, action.id, action.decision);
-    case 'refresh-watch':
-      if (!await first("SELECT id FROM watches WHERE workspace_id=$1 AND id=$2 AND (NOT $3::boolean OR kind='sample')", [ws, action.id, workspace.demo])) throw new CookinError('Watch not found.', 404);
+      return transaction(client => followSource(client, actor, action.id, action.decision));
+    case 'refresh-watch': {
+      if (!await first("SELECT id FROM watches WHERE workspace_id=$1 AND id=$2 AND (NOT $3::boolean OR kind='sample')", [ws, action.id, workspace.demo])) {
+        throw new CookinError('Source not found.', 404);
+      }
       if (workspace.demo) {
-        await refreshWatch(action.id, ws);
+        await refreshWatch(action.id, { workspace: ws });
         return { ok: true, immediate: true };
       }
-      await dispatch('watch', action.id, ws);
-      return { ok: true, immediate: process.env.COOKIN_LOCAL_DEV === '1' };
+      return { ok: true, ...await dispatch('watch', action.id, ws) };
+    }
+    case 'save-source-set':
+      return transaction(client => saveSourceSet(client, actor, action.input, action.id));
+    case 'follow-source-set':
+      return transaction(client => followSet(client, actor, action.id, action.decision));
+    case 'add-catalog-bundle':
+      return transaction(client => addCatalogBundle(client, actor, action.bundle, action));
+    case 'save-context':
+      requireAdmin(workspace);
+      return saveCompanyContext(ws, user.id, action.input);
     case 'invite':
       requireAdmin(workspace);
       if (action.remove) {

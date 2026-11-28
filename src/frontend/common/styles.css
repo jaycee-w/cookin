@@ -382,3 +382,34 @@ form.actions { align-items: end; }
   .chat-question-fields:has(input) label:has(textarea) { grid-column: 1 / -1; }
   .chat-question-fields:has(input) > div:has(textarea), .chat-question-fields > .chat-data-request { grid-column: 1 / -1; }
 }
+
+/* Sources: tabs, add-source tiles, source and update cards (Phase 4; Phase 6 restyles). */
+.tab-list { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--edge); }
+.tab-list button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 9px 12px; margin-bottom: -1px; font-weight: 650; color: var(--muted); }
+.tab-list button[aria-selected="true"] { color: var(--pine); border-bottom-color: var(--pine); }
+.tab-count { margin-left: 6px; padding: 1px 6px; border-radius: 9px; background: var(--area); font-size: 11px; color: var(--pine); }
+.source-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.source-tile { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--white); color: var(--pine); }
+.source-tile small { color: var(--muted); font-size: 11px; }
+.source-tile[aria-checked="true"] { border-color: var(--pine); box-shadow: 0 0 0 1px var(--pine); background: var(--mint); }
+.source-link { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; }
+.source-link label { flex: 1 1 260px; }
+.source-catalog { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.source-catalog button { width: 100%; display: grid; gap: 2px; text-align: left; padding: 9px 11px; border: 1px solid var(--edge); border-radius: 8px; background: var(--white); color: var(--pine); }
+.source-catalog button:hover, .source-catalog button:focus-visible { background: var(--area); }
+.source-catalog small { color: var(--muted); font-size: 12px; }
+.source-detected { display: grid; gap: 6px; padding: 11px 13px; border-radius: 10px; background: var(--area); overflow-wrap: anywhere; }
+.source-preview { margin: 0; padding-left: 18px; font-size: 13px; }
+.format-badge { justify-self: start; display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--teal); }
+.source-list, .update-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.source-card, .update-card { display: grid; gap: 5px; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 10px; background: var(--white); overflow-wrap: anywhere; }
+.source-card-head, .update-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.source-card-head strong, .update-card-head strong { flex: 1 1 220px; }
+.status-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 9px; background: var(--area); color: var(--pine); }
+.status-healthy { background: var(--mint); color: var(--teal); }
+.status-quiet, .status-pending, .status-paused { background: #f1f2ee; color: var(--muted); }
+.status-failing { background: #fcf1ed; color: #8f392a; }
+.status-stale { background: #fbf5e5; color: #795321; }
+.update-snippet { font-size: 14px; color: var(--ink); }
+.update-why { font-size: 13px; color: var(--pine); }
+.revised-after { font-size: 13px; padding: 7px 10px; border-left: 3px solid var(--teal); background: var(--area); border-radius: 0 7px 7px 0; }

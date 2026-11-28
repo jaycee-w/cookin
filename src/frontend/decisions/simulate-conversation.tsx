@@ -20,6 +20,8 @@ export type ChatRequestContext = {
   /** New for every intentional send, including Retry and a mode switch, so the server never treats it as a duplicate. */
   clientRequestId: string;
 };
+/** A message placed in the composer for the user to read and send, such as "Review impact". */
+export type ChatPrefill = { key: string; text: string; mode: ChatMode };
 
 /** User-facing copy for a failed turn; adds the local reset time when the server gives one. */
 function chatErrorMessage(error: unknown) {
@@ -31,9 +33,10 @@ function chatErrorMessage(error: unknown) {
   return error.message;
 }
 
-export function SimulateConversation({ input, demo, onPatch, attached, hasWatchSources = false, onAttach, onFollow, onReview, onPreview, onDraft, busy, ready, contextKey, onChat, aiNote }: {
+export function SimulateConversation({ input, demo, onPatch, attached, hasWatchSources = false, onAttach, onFollow, onReview, onPreview, onDraft, busy, ready, contextKey, onChat, aiNote, prefill }: {
   /** One-line AI availability/allowance note shown under the composer. */
   aiNote?: string | null;
+  prefill?: ChatPrefill;
   input: DecisionInput; demo: boolean; onPatch: (patch: Partial<DecisionInput>) => void;
   attached: Evidence[]; hasWatchSources?: boolean; onAttach: () => void; onFollow: () => void;
   onReview: () => void; onPreview: () => void; onDraft: () => void; busy: boolean; ready: boolean; contextKey: string;
@@ -95,6 +98,14 @@ export function SimulateConversation({ input, demo, onPatch, attached, hasWatchS
   }, [turns, step?.prompt, sending, dismissedQuestions, partialReply, activity]);
 
   useEffect(() => () => abort.current?.abort(), []);
+
+  // A new prefill replaces the composer text and mode; nothing is sent until the user sends it.
+  useEffect(() => {
+    if (!prefill || !onChat) return;
+    setAnswer(prefill.text);
+    setMode(prefill.mode);
+    composer.current?.focus();
+  }, [prefill?.key]);
 
   useEffect(() => {
     if (composer.current) {
@@ -325,7 +336,7 @@ export function SimulateConversation({ input, demo, onPatch, attached, hasWatchS
             aria-label="Add context" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}>+</button>
           {menuOpen && <div className="simulate-add-options">
             <button type="button" onClick={() => openSource(onAttach)}><strong>Attach evidence</strong><small>Choose workspace evidence or import an excerpt</small></button>
-            <button type="button" onClick={() => openSource(onFollow)}><strong>Follow a source</strong><small>Track updates for this decision</small></button>
+            <button type="button" onClick={() => openSource(onFollow)}><strong>Add sources</strong><small>Follow news, podcasts, YouTube or events</small></button>
           </div>}
         </div>
         {onChat && (attached.length > 0 || hasWatchSources) && !questions && !sending && <button type="button" className="button outline small" disabled={busy || !hasSources}

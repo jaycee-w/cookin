@@ -4,7 +4,8 @@ import { decisionInput, id } from '../../shared/decision-schema';
 import { ENGINE_VERSION, simulate } from '../../shared/simulation';
 import { MAX_PENDING_WATCHES, pendingWatch } from '../../shared/watch-schema';
 import { listPreviewEvidence } from '../evidence/evidence-store';
-import { followWatchInTransaction, saveWatchInTransaction } from '../evidence/source-watches';
+import { followSet, followSource, saveSource, type LibraryActor } from '../sources/source-library';
+import { linkResultingRun } from '../sources/update-inbox';
 import { CookinError } from '../infrastructure/http-error';
 import { transaction } from '../infrastructure/postgres';
 import { countDemoWrite } from '../workspaces/demo-sessions';
@@ -47,11 +48,8 @@ export async function savePreview(workspace: Workspace, user: Identity, payload:
     if (engineVersion !== ENGINE_VERSION) {
       throw new CookinError('The simulation engine was updated. Preview the forecast again before saving.', 409);
     }
-    if (watches.length && membership.role !== 'admin') {
-      throw new CookinError('Workspace admin access is required to save source watches.', 403);
-    }
-    if (workspace.demo && watches.some(watch => watch.kind === 'new')) {
-      throw new CookinError('Use a signed-in team workspace to add live source watches.', 403);
+    if (workspace.demo && watches.some(watch => watch.kind !== 'existing')) {
+      throw new CookinError('Use a signed-in team workspace to add live sources.', 403);
     }
     if (basedOn && !(await client.query('SELECT id FROM decisions WHERE workspace_id=$1 AND id=$2 FOR KEY SHARE', [workspace.id, basedOn])).rowCount) {
       throw new CookinError('The original decision is unavailable.', 404);
@@ -66,7 +64,7 @@ export async function savePreview(workspace: Workspace, user: Identity, payload:
     const uniqueEvidenceIds = [...new Set(input.evidenceIds)];
     const evidence = await listPreviewEvidence(workspace.id, uniqueEvidenceIds, client);
     if (evidence.length !== uniqueEvidenceIds.length) {
-      throw new CookinError('One of the selected evidence items is unavailable or needs watchlist review.', 409);
+      throw new CookinError('One of the selected evidence items is unavailable or is an update that still needs review.', 409);
     }
     if (decisionId && (await client.query("SELECT 1 FROM decision_signals WHERE decision_id=$1 AND evidence_id=ANY($2::uuid[]) AND status='new'", [decisionId, uniqueEvidenceIds])).rowCount) {
       throw new CookinError('Review the new source update before saving this simulation.', 409);
@@ -82,12 +80,13 @@ export async function savePreview(workspace: Workspace, user: Identity, payload:
       [workspace.id, user.id, JSON.stringify(input), basedOn ?? null],
     )).rows[0];
 
+    // Staged follows: existing sources, collections and new sources (host rules apply to every member).
+    const actor: LibraryActor = { workspace: workspace.id, userId: user.id, role: membership.role, demo: workspace.demo };
     const existingWatches = [...new Set(watches.flatMap(watch => watch.kind === 'existing' ? [watch.watchId] : []))].sort();
-    for (const watchId of existingWatches) {
-      await followWatchInTransaction(client, workspace.id, watchId, decision.id, workspace.demo);
-    }
+    for (const watchId of existingWatches) await followSource(client, actor, watchId, decision.id);
     for (const watch of watches) {
-      if (watch.kind === 'new') await saveWatchInTransaction(client, workspace.id, { ...watch.input, decisionIds: [decision.id] });
+      if (watch.kind === 'set') await followSet(client, actor, watch.setId, decision.id);
+      if (watch.kind === 'new') await saveSource(client, actor, { ...watch.input, decisionIds: [decision.id], setIds: [] });
     }
 
     const result = simulate(input, seed);
@@ -95,6 +94,7 @@ export async function savePreview(workspace: Workspace, user: Identity, payload:
       "INSERT INTO runs (workspace_id,decision_id,author_id,request_id,input,evidence,engine_version,seed,status,result,preview_request_hash,prior_run_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'complete',$9,$10,$11) RETURNING *",
       [workspace.id, decision.id, user.id, requestId, JSON.stringify(input), JSON.stringify(evidence), ENGINE_VERSION, seed, JSON.stringify(result), requestHash, prior ?? null],
     )).rows[0];
+    if (decisionId) await linkResultingRun(client, decision.id, savedRun.id, uniqueEvidenceIds);
     const { preview_request_hash: _hash, ...run } = savedRun;
     return { decisionId: decision.id, run };
   });

@@ -29,8 +29,8 @@ export default async function DecisionLibrary({ params, searchParams }: {
       <section className="panel"><h2>Needs a review</h2>
         {list.some(item => item.new_signals || item.is_due) ? <ul className="workspace-list">{list.filter(item => item.new_signals || item.is_due).map(item => <li key={item.id}>
           <Link href={root + '/decisions/' + item.id}>{item.draft.question}</Link>
-          <small>{[item.new_signals ? item.new_signals + ' new signals' : '', item.is_due ? 'Outcome review due' : ''].filter(Boolean).join(' · ')}</small>
-        </li>)}</ul> : <p className="empty">New watchlist signals and due outcome reviews will appear here.</p>}
+          <small>{[item.new_signals ? item.new_signals + (item.new_signals === 1 ? ' new update' : ' new updates') : '', item.is_due ? 'Outcome review due' : ''].filter(Boolean).join(' · ')}</small>
+        </li>)}</ul> : <p className="empty">New source updates and due outcome reviews will appear here.</p>}
       </section>
     </div>
   </>;

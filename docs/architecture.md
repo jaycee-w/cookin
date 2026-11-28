@@ -6,7 +6,7 @@ The map of the running system. It covers:
 - every table and field, and where each is used;
 - how data moves after a click.
 
-Product rules live in the [conversation contract](simulate-language-plan.md) and the [evidence contract](evidence-led-forecast-plan.md). Managed AI is described in [managed model access](managed-model-access.md).
+Product rules live in the [conversation contract](simulate-language-plan.md) and the [evidence contract](evidence-led-forecast-plan.md). Managed AI is described in [managed model access](managed-model-access.md), source tracking in [source monitoring](source-monitoring.md).
 
 ## 1. System overview
 
@@ -19,7 +19,8 @@ flowchart LR
     B --> D[(PostgreSQL)]
     B -->|chat, research| M[DeepSeek / Groq]
     B -->|imports, exports| I[Slack · Linear · Notion · Datawrapper]
-    B -->|source refresh| S[Public feeds and pages]
+    B -->|source refresh, link detection| S[Public feeds and pages]
+    J[Job runner<br/>npm run jobs:run] -->|due refreshes, sweep| B
     U -->|preview simulation in browser| E[Shared engine<br/>src/shared/simulation.ts]
     B -->|exact recompute on save| E
 ```
@@ -43,9 +44,9 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `/demo` | Guided fictional walkthrough; starts an anonymous 24-hour sample workspace | none | `frontend/workspaces/demo-walkthrough.tsx` |
 | `/sign-in` | Google sign-in; in loopback development, the local demo PM | `identity()` | `frontend/workspaces/sign-in-form.tsx` |
 | `/workspace` | Lists my workspaces; creates a workspace | `workspace_members`, `workspaces` | `frontend/workspaces/workspace-create.tsx` |
-| `/workspace/:id` | Decision library and "Needs a review" (new signals, due reviews) | `listDecisions()` | page file |
-| `/workspace/:id/decisions/:decision` (`new` for a fresh one) | The decision workspace: chat, draft, review, preview, save, export, signals, team choice, outcome | `findDecision`, `listEvidence`, `listRuns`, `listSignals`, `listWatches`, `listChoices`, `listOutcomes`, `getPreset`, `connectionList` | `frontend/decisions/decision-editor.tsx` + `simulate-conversation.tsx` |
-| `/workspace/:id/sources` | Import evidence; follow sources (watches); evidence library | `listEvidence`, `listWatches`, `connectionList` | `frontend/evidence/evidence-import.tsx`, `watchlist-panel.tsx` |
+| `/workspace/:id` | Decision library and "Needs a review" (new updates, due reviews) | `listDecisions()` | page file |
+| `/workspace/:id/decisions/:decision` (`new` for a fresh one; `?review=<evidence>` opens chat about an update) | The decision workspace: chat, draft, review, preview, save, export, Updates panel, Add sources, team choice, outcome | `findDecision`, `listEvidence`, `listRuns`, `listUpdates`, `listSources`, `listSourceSets`, `workspaceHosts`, `listChoices`, `listOutcomes`, `getPreset`, `connectionList` | `frontend/decisions/decision-editor.tsx` + `simulate-conversation.tsx`; `frontend/sources/decision-sources.tsx`, `updates-list.tsx` |
+| `/workspace/:id/sources` | Tabs: Updates (inbox) · Sources (cards, Add source, collections) · Files (import, evidence library) · Company context | `listUpdates`, `listSources`, `listSourceSets`, `getCompanyContext`, `workspaceHosts`, `listEvidence`, `listDecisions`, `connectionList` | `frontend/sources/*`, `frontend/evidence/evidence-import.tsx` |
 | `/workspace/:id/settings` | AI (provider and allowance, BYOK); members; connected services; exports; chart defaults | `aiStatus`, `workspaceAiAccess`, `connectionList`, members, `getPreset` | `frontend/workspaces/workspace-settings.tsx` |
 | `/reports/:run` | Read-only shared report for a saved run (per-run grants) | `findReport`, `reportView` | page file + `simulation-chart.tsx` |
 
@@ -68,16 +69,23 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 
 | Action | Who | Does | Tables written |
 | --- | --- | --- | --- |
-| `save-preview` | member | Recomputes the exact previewed simulation and saves the decision, the run and confirmed follows in one transaction | `decisions`, `runs`, `watches`, `watch_targets` |
+| `save-preview` | member | Recomputes the exact previewed simulation and saves the decision, the run and staged follows (sources, collections, new sources under the host rule) in one transaction; links reviewed updates the run includes (`resulting_run_id`) | `decisions`, `runs`, `watches`, `watch_targets`, `source_set_decisions`, `decision_signals` |
 | `save-decision` | member | Saves a draft without running | `decisions` |
 | `preview-model`, `create-run`, `run-status` | member | Legacy background estimate (own key only) and manual runs | `pending_actions`, `runs` |
 | `choice` | member | Records the team’s chosen option | `decision_choices`, `decisions` |
 | `outcome` | member | Records an observed result | `outcomes` |
-| `review-signal` | member | Marks a watch signal reviewed, or attaches it to the draft | `decision_signals`, `decisions` |
+| `review-signal` | member | Marks an update reviewed, or attaches it to the draft (**Add as evidence**); headline-only items cannot be attached | `decision_signals`, `decisions` |
+| `review-impact` | member | **Review impact**: allows Cookin AI to read the update (not in demo), attaches it and adds it to the saved draft, in one transaction; refuses headline-only items | `evidence_versions` (`item.modelAllowed`), `decision_signals`, `decisions` |
+| `dismiss-update` | member | Dismisses a new or reviewed update for one decision; nothing else changes | `decision_signals` |
 | `preview-source`, `save-source` | member | Previews and saves evidence from a file, text, web, Linear, Notion or Slack | `pending_actions`, `evidence_versions` |
 | `evidence-approval` | member | Toggles "Allow model analysis" on one evidence item | `evidence_versions` (`item.modelAllowed`) |
-| `save-watch`, `follow-watch` | admin | Creates or edits a monitored source; links it to decisions | `watches`, `watch_targets` |
-| `refresh-watch` | member | Refreshes a source now | `watches`, `evidence_versions`, `decision_signals` |
+| `detect-source` | member (not demo) | Paste a link: works out the source type, feed URL, title, coverage and host status. Saves nothing | none |
+| `save-watch` | member (not demo) | Creates or edits a source and its decision and collection links. Host rule: an admin admits a new host; editors use admitted, global or catalog hosts. A locator the workspace already follows is reused | `watches`, `watch_targets`, `source_set_watches`, `workspace_source_hosts` |
+| `follow-watch` | member | Links an existing source to a decision | `watch_targets` |
+| `refresh-watch` | member | **Check now**: refreshes a source (inline unless a Netlify worker is configured) | `watches`, `evidence_versions`, `decision_signals` |
+| `save-source-set`, `follow-source-set` | member (not demo) | Creates or edits a collection or event; a decision follows one | `source_sets`, `source_set_watches`, `source_set_decisions` |
+| `add-catalog-bundle` | member (not demo) | Adds a curated event bundle as an event collection of deduplicated sources | `watches`, `source_sets`, `source_set_watches`, `source_set_decisions` |
+| `save-context` | admin | Saves the company brief and instructions used by chat | `workspace_context` |
 | `invite` | admin | Adds or removes an editor | `workspace_members` |
 | `oauth-start`, `save-connection`, `disconnect` | admin (Linear: any member) | Connected services and encrypted credentials | `pending_actions`, `connections` |
 | `ai-credential-mode` | admin | Chooses Cookin-provided AI or the workspace’s own key | `workspace_ai_access` |
@@ -96,9 +104,9 @@ Demo workspaces allow only a small set of these actions, capped at 100 writes pe
 | `workspaces/page-access.ts` | Access gate for server pages |
 | `workspaces/workspace-actions.ts` | Validates and dispatches every workspace action |
 | `workspaces/demo-sessions.ts` | Anonymous sample workspaces, their cookie and write budget |
-| `decisions/decision-records.ts` | Decisions, runs, signals, choices, outcomes, chart presets; legacy background estimate |
-| `decisions/save-preview.ts` | Atomic, idempotent save of an exact preview (decision + run + follows) |
-| `decisions/simulate-chat.ts` | One chat turn: sources → model access → admission → provider call → validation → settlement |
+| `decisions/decision-records.ts` | Decisions, runs, choices, outcomes, chart presets; legacy background estimate |
+| `decisions/save-preview.ts` | Atomic, idempotent save of an exact preview (decision + run + follows + "Revised after" links) |
+| `decisions/simulate-chat.ts` | One chat turn: sources and company context → model access → admission → provider call → validation → settlement |
 | `decisions/simulate-chat-prompt.ts` | Prompt version, structured-output schema, patch extraction |
 | `decisions/simulate-chat-draft.ts` | Applies validated model patches to the draft |
 | `decisions/forecast-basis.ts` | Provenance: binds citations to stored excerpts, validates numeric support |
@@ -112,14 +120,21 @@ Demo workspaces allow only a small set of these actions, capped at 100 writes pe
 | `models/model-transport.ts` | Provider URLs and credential headers (the only place) |
 | `models/ai-errors.ts` | Typed AI error codes and retry dispositions |
 | `evidence/evidence-store.ts` | Immutable evidence versions (content-hash dedup), web text extraction |
-| `evidence/source-watches.ts` | Watch CRUD; source adapters; leased refresh; signal creation |
+| `sources/adapters/*` | `feed.ts` (RSS/Atom/podcast, bounded transcripts), `youtube.ts` (public RSS, handle resolution, optional Data API), `page.ts` (headlines, Readability full text), `social.ts` (Bluesky), `data.ts` (JSON, PostgreSQL view), `index.ts` (dispatch) |
+| `sources/source-detect.ts` | Paste-a-link detection |
+| `sources/source-library.ts` | Sources, collections, company context, per-workspace host admission and deduplication |
+| `sources/source-refresh.ts` | Lease claim, capture, enrichment, evidence storage, matching, health and backoff; due-source query |
+| `sources/source-match.ts` | Topic and decision-keyword matching that records why an update matched |
+| `sources/update-inbox.ts` | Update listing, Review impact, Add as evidence, Dismiss, `resulting_run_id` linking |
+| `sources/update-triage.ts` | Optional AI triage through the Phase 5 ledger (`COOKIN_SOURCE_TRIAGE=1`) |
+| `jobs/run-due-jobs.ts` | Scheduled pass: sweep → due refreshes (3 at a time) → optional triage |
 | `integrations/provider-connections.ts` | Encrypted credentials, single-use pending actions |
 | `integrations/team-connectors.ts` | Slack, Linear and Notion OAuth, imports and deliveries |
 | `infrastructure/postgres.ts` | Connection pool, `rows`/`first`/`transaction` |
 | `infrastructure/encryption.ts` | AES-256-GCM with a scope-bound AAD |
-| `infrastructure/source-network.ts` | Host allowlist, public-address pinning, bounded fetch |
+| `infrastructure/source-network.ts` | Global host allowlist plus workspace-admitted hosts, public-address pinning, bounded (optionally partial) fetch, re-validated redirects |
 | `infrastructure/chat-completion-stream.ts` | Parses the provider’s SSE stream; emits public reply text only |
-| `infrastructure/job-dispatch.ts`, `signed-jobs.ts` | Background job dispatch (legacy Netlify worker or inline in development) |
+| `infrastructure/job-dispatch.ts`, `signed-jobs.ts` | Background job dispatch: a Netlify worker when configured; otherwise a source check runs inline and a legacy estimate runs after the response |
 | `infrastructure/bounded-body.ts` | Byte-limited request body reader |
 
 ## 5. Database
@@ -176,19 +191,32 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 
 | Table | Field | Meaning and use |
 | --- | --- | --- |
-| `watches` | `kind`, `locator`, `connection_id` | Adapter (feed, publisher, bluesky, youtube, json, postgres, sample) and where to read |
-| | `topics`, `cadence`, `active` | Topic filter for signals; daily/weekly; paused |
-| | `next_refresh_at`, `last_success_at`, `status`, `last_error`, `cursor` | Schedule and health |
-| | `lease_id`, `lease_until` | 5-minute exclusive refresh lease |
-| `watch_targets` | `watch_id`, `decision_id` | Which decisions a source reports to |
-| `decision_signals` | `decision_id`, `evidence_id`, `status` (new/reviewed/attached), `reviewed_at` | Per-decision review queue. Unreviewed items never enter chat or a saved forecast |
+| `watches` (a **source**) | `kind`, `locator`, `connection_id` | Adapter (feed, publisher, bluesky, youtube, json, postgres, sample) and where to read. `youtube` without a connection reads the public RSS feed |
+| | `title`, `format` | Display name; news, podcast, video, event, social or data (labels, podcast transcript handling) |
+| | `topics`, `cadence`, `active` | Topic filter (empty = match the decision’s own words); daily or weekly; paused |
+| | `analysis_allowed` | "Let Cookin AI read updates from this source": new items are stored with `modelAllowed = true`. Review still gates chat and forecasts |
+| | `last_checked_at`, `last_success_at`, `latest_item_at` | Last attempt; last successful retrieval; newest publication date seen. Kept separate so quiet, failing and stale sources differ |
+| | `status`, `last_error`, `failure_count`, `next_refresh_at` | Refresh state; backoff of `min(2^prior failures, 24)` hours after a failure |
+| | `item_count`, `new_item_count`, `coverage`, `cursor` | Items captured; new in the last check; deepest coverage captured (full_text, transcript, show_notes, description, headline); last-read marker |
+| | `lease_id`, `lease_until` | 5-minute exclusive refresh lease, claimed atomically |
+| `watch_targets` | `watch_id`, `decision_id` | Direct follows: which decisions a source reports to |
+| `source_sets` | `name`, `kind` (collection/event), `description`, `starts_on`, `ends_on`, `created_by` | Reusable groups of sources; events carry dates |
+| `source_set_watches` | `set_id`, `watch_id` | Sources in a collection |
+| `source_set_decisions` | `set_id`, `decision_id` | Decisions that follow a collection, including sources added to it later |
+| `effective_watch_targets` (view) | `watch_id`, `decision_id` | `watch_targets` ∪ set follows. Used by refresh, chat source selection and the Sources UI |
+| `decision_signals` (an **update**) | `decision_id`, `evidence_id`, `status` (new/reviewed/attached/dismissed), `reviewed_at` | Per-decision review queue. New and dismissed updates never enter that decision’s chat or a saved forecast |
+| | `match_terms` | Topics and decision words the item matched ("why it matched") |
+| | `triage` | Optional AI note: relevance, ≤40-word note, option, direction, model |
+| | `resulting_run_id` | The first saved run that included this reviewed update ("Revised after"). Never overwritten |
+| `workspace_source_hosts` | `host`, `admitted_by`, `admitted_at` | Hosts an admin admitted for this workspace. Network guards still apply to every fetch |
+| `workspace_context` | `company_brief`, `instructions` (≤2,000 chars each), `updated_by`, `updated_at` | Company context, sent to chat as labeled user-provided background |
 
 ### AI usage
 
 | Table | Field | Meaning and use |
 | --- | --- | --- |
 | `model_requests` | `workspace_id`, `actor_id`, `client_request_id`, `fingerprint` | One row per logical AI turn; duplicate detection without storing content |
-| | `purpose`, `billing`, `mode`, `model`, `prompt_version` | Which account paid and which route answered |
+| | `purpose` (chat/source-triage), `billing`, `mode`, `model`, `prompt_version` | Which account paid and which route answered; triage rows use actor `cookin-jobs` |
 | | `status`, `lease_until` | `running` → completed/failed/cancelled/usage_unknown; expired leases keep their reservation |
 | | `reserved_micro_usd`, `cost_micro_usd`, token counts, `provider_calls`, `error_code` | Allowance checks, `ops:ai usage` and Settings |
 
@@ -200,7 +228,8 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 1. **Browser.** `SimulateConversation` combines the typed text, the question-card answers and an optional "analyze" instruction. It creates a new `clientRequestId`. `DecisionEditor.chat()` posts the draft, revision, bounded history and selected watch IDs to `/api/workspaces/:id/chat`, asking for NDJSON.
 2. **Route.** Checks origin, identity and membership, reads the body with a limit, and validates it with `chatTurnRequest`.
 3. **`simulateChat`:**
-   - `chatSources()` loads only allowed, reviewed, non-metadata excerpts.
+   - `chatSources()` loads only allowed, reviewed, non-metadata excerpts (updates that are new or dismissed for this decision are excluded; sources followed through a collection count).
+   - `getCompanyContext()` adds the company brief and instructions as a labeled, user-provided block.
    - `resolveModelAccess()` picks the account.
    - `admitRequest()` reserves the turn in `model_requests`.
    - The provider call streams progress and partial reply text.
@@ -219,10 +248,27 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 2. The user selects excerpts and the AI permission, then `save-source` writes an `evidence_versions` row (deduplicated by content hash).
 3. Attaching an item to a decision adds its ID to `draft.evidenceIds`. It reaches the model only if `modelAllowed` is set.
 
-### Follow a source and review a signal
-1. `save-watch` (admin) writes `watches`, and `watch_targets` for linked decisions. Before a decision is saved, follows are staged in the browser and created by `save-preview`.
-2. `refresh-watch` claims the lease, fetches through `sourcePage()`, stores every item as evidence, and creates `decision_signals` (`new`) for linked decisions whose topics match.
-3. `review-signal` marks it `reviewed` or `attached`. Only then can the item be selected for chat or a forecast.
+### Add a source
+1. **Paste a link** posts `detect-source`. The server resolves YouTube handles and playlists to RSS, recognizes feeds and podcasts, follows `<link rel="alternate">`, or treats the URL as a page. It returns type, title, coverage, a preview and whether saving admits a new host. Nothing is written.
+2. **Follow source** posts `save-watch`. In one transaction: the host rule (an admin admits a new host in `workspace_source_hosts`; an editor needs an admitted, global or catalog host), deduplication by locator, then `watches`, `watch_targets` and `source_set_watches`.
+3. On an unsaved decision, the dialog stages `{ kind: 'new' | 'existing' | 'set' }` plans in the browser. `save-preview` applies them with the decision and run, under the same host rule.
+
+### Scheduled refresh
+1. The Railway cron service runs `npm run jobs:run`. `runDueJobs()` sweeps, then selects active sources with `next_refresh_at <= now()` and no held lease.
+2. For each source (three at a time), `refreshWatch()` claims the lease, reads the adapter, skips source keys already stored, enriches up to 3 new articles or 2 new episodes, and stores new items in `evidence_versions` with `modelAllowed = analysis_allowed`.
+3. For each decision in `effective_watch_targets`, recent items that match its topics or words insert `decision_signals` (`new`, `match_terms`), ignoring duplicates.
+4. Health is written to `watches` (success fields, or `failure_count` and backoff). Optional triage writes `decision_signals.triage` and one `model_requests` row per call.
+
+**Check now** follows steps 2–4 inline for one source through `refresh-watch`.
+
+### Review impact → save ("Revised after")
+1. **Review impact** on an update posts `review-impact`. In one transaction: evidence `modelAllowed = true`, signal `attached`, evidence added to `decisions.draft.evidenceIds`. Headline-only items are refused.
+2. The browser restarts the draft from the latest saved run, with that run’s seed, and pre-fills a Thinking message. From the Sources page it navigates to `/decisions/:id?review=<evidence>`, which does the same.
+3. The user sends the message. Chat reads the update, because it is reviewed and allowed, together with the company context, and proposes assumption changes.
+4. **Preview simulation** runs in the browser. **Save simulation** posts `save-preview`, which recomputes, appends a run and sets `decision_signals.resulting_run_id` for reviewed updates the run includes.
+5. The saved-run view lists those updates as **Revised after**.
+
+**Dismiss** posts `dismiss-update`. Only the signal’s status changes.
 
 ### Share or export a saved run
 1. `grant` writes `report_access`. The report page rechecks the grant on every load.
@@ -235,9 +281,9 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 
 | Job | Today |
 | --- | --- |
-| Scheduled source refresh, stale-run sweep, expired demo cleanup | Implemented as a Netlify scheduled function (`netlify/functions/schedule-watches.ts`). **Not running on Railway.** Phase 4 replaces it |
-| Manual "Refresh now" | Inline in development and for demo sample watches; requires a worker otherwise |
-| Legacy background estimate | Requires a worker; superseded by chat Thinking |
+| Scheduled pass: sweep (expired demos, stuck estimates, expired tokens and evidence), due source refreshes, optional triage | `runDueJobs()` in `src/backend/jobs/run-due-jobs.ts`. Run by `npm run jobs:run` (Railway cron service `cookin-jobs`, every 30 minutes, once the owner creates it; see the README) and by the legacy Netlify scheduled function |
+| Manual **Check now** | Inline in the request unless a Netlify worker is configured |
+| Legacy background estimate | Runs after the response (`after()`) unless a Netlify worker is configured; superseded by chat Thinking |
 
 ## 8. Security model
 
@@ -246,6 +292,6 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | Tenant isolation | Every query is scoped by `workspace_id` after a membership check. Reports use separate per-run grants |
 | CSRF | An exact `Origin` check on every mutation |
 | Credentials | Workspace credentials are AES-GCM encrypted with a scope-bound AAD. The managed model key exists only in the server environment and is never sent to the browser, stored or logged |
-| Untrusted sources | Source text is data, never instructions. Outbound fetches use HTTPS with host allowlists, public-address pinning, size and time limits, and re-validated redirects |
-| Model data | Only excerpts with "Allow model analysis", from reviewed sources, are sent. Shared reports exclude excerpts and quoted chat statements |
+| Untrusted sources | Source text is data, never instructions. Outbound fetches use HTTPS with the global allowlist plus admin-admitted workspace hosts, public-address pinning, size and time limits, and re-validated redirects. Editors cannot admit hosts |
+| Model data | Only excerpts with "Allow model analysis", from reviewed updates, are sent; new and dismissed updates are excluded per decision. Company context is labeled user-provided. Shared reports exclude excerpts and quoted chat statements |
 | Cost | Durable per-user, per-workspace and global caps on Cookin-billed AI; a kill switch |

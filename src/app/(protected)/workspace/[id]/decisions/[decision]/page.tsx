@@ -3,10 +3,11 @@ import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { id, type DecisionInput } from '@/shared/decision-schema';
 import { connectionList } from '@/backend/integrations/provider-connections';
-import { getPreset, findDecision, getRun, listRuns, listSignals, listOutcomes, listChoices } from '@/backend/decisions/decision-records';
+import { getPreset, findDecision, getRun, listRuns, listOutcomes, listChoices } from '@/backend/decisions/decision-records';
 import { emptyAssumption } from '@/shared/simulate-conversation';
 import { allowedHosts } from '@/backend/infrastructure/source-network';
-import { listWatches } from '@/backend/evidence/source-watches';
+import { listSources, listSourceSets, workspaceHosts } from '@/backend/sources/source-library';
+import { listUpdates } from '@/backend/sources/update-inbox';
 import { listEvidence, listPreviewEvidence } from '@/backend/evidence/evidence-store';
 import { pageWorkspace } from '@/backend/workspaces/page-access';
 import { simulateChatEnabled } from '@/backend/decisions/simulate-chat';
@@ -20,7 +21,7 @@ const emptyDecision = (): DecisionInput => ({
 
 export default async function DecisionPage({ params, searchParams }: {
   params: Promise<{ id: string; decision: string }>;
-  searchParams: Promise<{ reuse?: string; run?: string }>;
+  searchParams: Promise<{ reuse?: string; run?: string; review?: string }>;
 }) {
   const p = await params;
   const query = await searchParams;
@@ -31,13 +32,15 @@ export default async function DecisionPage({ params, searchParams }: {
   const record = fresh ? null : await findDecision(workspace.id, p.decision);
   if (!fresh && !record) notFound();
 
-  const [evidence, preset, integrations, runs, signals, outcomes, choices, watches] = await Promise.all([
+  const [evidence, preset, integrations, runs, updates, outcomes, choices, sources, sets, hosts] = await Promise.all([
     fresh ? listPreviewEvidence(workspace.id) : listEvidence(workspace.id), getPreset(workspace.id), connectionList(workspace.id, user.id),
     record ? listRuns(workspace.id, record.id) : [],
-    record ? listSignals(workspace.id, record.id) : [],
+    record ? listUpdates(workspace.id, { decision: record.id }) : [],
     record ? listOutcomes(workspace.id, record.id) : [],
-    record ? listChoices(workspace.id, record.id) : [], listWatches(workspace.id),
+    record ? listChoices(workspace.id, record.id) : [], listSources(workspace.id), listSourceSets(workspace.id), workspaceHosts(workspace.id),
   ]);
+  // Arriving from "Review impact" on the Sources page: open chat about that update.
+  const review = record && id.safeParse(query.review).success && updates.some(update => update.id === query.review) ? query.review : undefined;
   const reuse = fresh && id.safeParse(query.reuse).success ? await findDecision(workspace.id, query.reuse!) : null;
   const reuseRun = reuse && id.safeParse(query.run).success ? await getRun(workspace.id, query.run!) : null;
   const reused = reuseRun?.decision_id === reuse?.id ? reuseRun?.input : undefined;
@@ -55,8 +58,8 @@ export default async function DecisionPage({ params, searchParams }: {
       {record?.based_on_question && <p>Based on <Link href={root + '/decisions/' + record.based_on_id}>{record.based_on_question}</Link></p>}
     </div>
     <DecisionEditor key={record?.id ?? ('new:' + (reuse?.id ?? ''))} workspace={workspace.id} decision={record ?? null}
-      basedOn={reuse?.id} draft={input} runs={runs} signals={signals} outcomes={outcomes} choices={choices} evidence={evidence}
-      preset={preset} connections={integrations} demo={workspace.demo} watches={watches}
-      hosts={allowedHosts()} admin={workspace.role === 'admin' && !workspace.demo} chatEnabled={simulateChatEnabled(workspace)} datawrapperApproved={workspace.datawrapper_approved} />
+      basedOn={reuse?.id} draft={input} runs={runs} updates={updates} outcomes={outcomes} choices={choices} evidence={evidence}
+      preset={preset} connections={integrations} demo={workspace.demo} sources={sources} sets={sets} reviewUpdate={review}
+      hosts={[...allowedHosts(), ...hosts]} admin={workspace.role === 'admin' && !workspace.demo} chatEnabled={simulateChatEnabled(workspace)} datawrapperApproved={workspace.datawrapper_approved} />
   </>;
 }

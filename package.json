@@ -11,6 +11,7 @@
     "test": "node --import tsx --test tools/checks/*.test.ts",
     "db:migrate": "node --env-file-if-exists=.env.local --import tsx tools/local/migrate-database.ts",
     "ops:ai": "node --env-file-if-exists=.env.local --import tsx tools/ops/ai-access.ts",
+    "jobs:run": "node --env-file-if-exists=.env.local --import tsx tools/jobs/run-jobs.ts",
     "release:fingerprint": "node --import tsx tools/release/fingerprint.ts",
     "benchmark": "node --env-file-if-exists=.env.local --import tsx tools/evaluation/model-benchmark.ts",
     "benchmark:chat": "node --import tsx tools/evaluation/chat-benchmark.ts",

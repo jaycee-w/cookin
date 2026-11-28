@@ -39,7 +39,7 @@ Every result-table value opens the baseline path, effect range, risk branch, cal
 
 Local files are parsed on the device. The user previews and saves selected excerpts to workspace storage. Supported imports include CSV, XLSX, DOCX, PDF/OCR, text, Markdown, HTML, VTT and SRT. Original local files are not uploaded by this flow. Saved records retain original URLs/dates when supplied and locators such as row, page, speaker, session or timestamp.
 
-Selected attachment text and eligible reviewed-watch excerpts are sent with chat to the AI model serving the workspace (Cookin’s managed account or the workspace’s own key). Each file’s **Allow model analysis** permission applies to company and public material. Reference-only files, unreviewed watch signals and discovery-only metadata do not enter chat context. Source removal/revocation also excludes previously cited turns. Membership, ownership and eligibility are checked before the provider request.
+Selected attachment text and eligible reviewed source-update excerpts are sent with chat to the AI model serving the workspace (Cookin’s managed account or the workspace’s own key). Each file’s **Allow model analysis** permission applies to company and public material; a source may grant it to its new items, but review still gates use. Reference-only files, new or dismissed updates and headline-only items do not enter chat context. Source removal/revocation also excludes previously cited turns. Membership, ownership and eligibility are checked before the provider request.
 
 The inline data-use note and expanded explanation describe these behaviors. There is no first-send modal or cookie banner representing analysis permission. Do not promise zero provider retention, no training or exclusive use without verified policy. The separate background estimator retains its private-model quality/account gate; chat does not require that additional switch.
 
@@ -49,13 +49,13 @@ Shared reports omit raw excerpts, quoted chat statements and internal findings. 
 
 Fallback research uses DeepSeek Search/Fetch with at most two public queries per turn. Uploaded files are not attached to search requests; query instructions exclude private figures/content and confidential identifiers. Retrieved page excerpts, original URLs and dates become versioned public evidence. Search summaries alone cannot support numerical claims. Failure/no usable text leaves a named gap rather than fabricated support.
 
-Configured watches/direct imports use approved HTTPS hosts, public-address validation, validated redirects and response-size limits. RSS/Atom may supply citable excerpts/show notes. Publisher indexes and YouTube discovery can be metadata only. A permitted transcript or note must be imported before those items can substantiate a forecast. Discovery, authorized full text and model-analysis permission are separate states.
+Followed sources and direct imports use allowed or admin-admitted HTTPS hosts, public-address validation, validated redirects and response-size limits. Feeds may supply full article text, summaries, show notes or publisher transcripts; YouTube supplies descriptions; publisher indexes can be headline only. A headline-only update cannot be attached or reviewed for impact until supporting text is imported. Discovery, captured text and model-analysis permission are separate states. [Source monitoring](source-monitoring.md) owns coverage, refresh and review rules.
 
-Existing source adapters, leases, hashing and signal records are foundations for [Phase 4](simulate-chat-plan.md). Their presence does not prove that a Railway worker/scheduler or live source retrieval has been accepted. A feed with a failed refresh must not be described as having no new items.
+A reviewed update that a saved run includes is linked to that run (`decision_signals.resulting_run_id`, shown as “Revised after”); earlier runs never change. A failing or stale source is shown as such, never as having no new items.
 
 ## Storage and verification
 
-Provenance is stored in the existing JSON draft/run snapshots; there is no independent JSON database. The SQL schema remains in `netlify/database/migrations/`. Relevant tables are `evidence_versions`, `watches`, `watch_targets`, `decision_signals`, `decisions`, `runs`, `decision_choices`, `outcomes`, `report_access` and `deliveries`.
+Provenance is stored in the existing JSON draft/run snapshots; there is no independent JSON database. The SQL schema remains in `netlify/database/migrations/`. Relevant tables are `evidence_versions`, `watches`, `watch_targets`, `source_sets`, `decision_signals`, `decisions`, `runs`, `decision_choices`, `outcomes`, `report_access` and `deliveries`.
 
 Saved runs freeze source snapshots, their original classifications, seed and result. Legacy forecasts remain readable and disclose missing detailed provenance. Private provenance stays marked for report redaction. Model account, usage and prompt metadata remain distinct from a manual scenario.
 

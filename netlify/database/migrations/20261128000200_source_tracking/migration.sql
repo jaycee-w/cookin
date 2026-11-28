@@ -56,6 +56,7 @@ CREATE VIEW effective_watch_targets AS
 
 -- Source health and coverage. last_checked_at = last attempt; last_success_at =
 -- last successful retrieval; latest_item_at = newest publication date seen.
+-- coverage = the deepest text the last successful refresh captured.
 ALTER TABLE watches
   ADD COLUMN format text NOT NULL DEFAULT 'news'
     CHECK (format IN ('news', 'podcast', 'video', 'event', 'social', 'data')),
@@ -64,7 +65,9 @@ ALTER TABLE watches
   ADD COLUMN last_checked_at timestamptz,
   ADD COLUMN latest_item_at timestamptz,
   ADD COLUMN item_count integer NOT NULL DEFAULT 0,
-  ADD COLUMN new_item_count integer NOT NULL DEFAULT 0;
+  ADD COLUMN new_item_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN coverage text
+    CHECK (coverage IN ('full_text', 'transcript', 'show_notes', 'description', 'headline'));
 
 UPDATE watches SET format = CASE kind
   WHEN 'youtube' THEN 'video' WHEN 'bluesky' THEN 'social'

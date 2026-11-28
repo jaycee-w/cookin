@@ -1,6 +1,6 @@
 # Conversational Simulate — Current Architecture
 
-Updated November 27, 2026. Implemented behavior. [README](../README.md#deployment-and-verification) owns dated acceptance. Which account serves a turn, allowances and usage accounting are in [managed model access](managed-model-access.md); [source monitoring](simulate-chat-plan.md) is proposed Phase 4 work.
+Updated November 27, 2026. Implemented behavior. [README](../README.md#deployment-and-verification) owns dated acceptance. Which account serves a turn, allowances and usage accounting are in [managed model access](managed-model-access.md); followed sources, updates and company context are in [source monitoring](source-monitoring.md).
 
 ## Interaction contract
 
@@ -37,7 +37,7 @@ The client prepares the deterministic result without database writes. Viewing th
 
 `POST /api/workspaces/:id/chat` checks exact origin, verified identity, membership, rollout eligibility and source permissions. Anonymous sample workspaces do not use this model endpoint. The feature flag is `COOKIN_SIMULATE_CHAT=1`; a nonempty optional workspace-ID list limits the rollout. The model account is Cookin’s managed account or the workspace’s own key (see [managed model access](managed-model-access.md)).
 
-The payload contains the current nullable draft, its revision, latest message, bounded history and source references. Limits are 6,000 message characters, at most 24 history messages within 24 KB, a 256 KB request body, up to 60,000 attachment characters and 12,000 reviewed-watch characters. Oversized selected attachments require a smaller selection. The server reads the body with a byte limit and validates the history size itself. Each send carries a `clientRequestId`; admission, concurrency and daily allowances are enforced durably in `model_requests` before any provider call.
+The payload contains the current nullable draft, its revision, latest message, bounded history and source references (attachments plus followed sources, including those followed through a collection). Limits are 6,000 message characters, at most 24 history messages within 24 KB, a 256 KB request body, up to 60,000 attachment characters and 12,000 reviewed-watch characters. Oversized selected attachments require a smaller selection. The server reads the body with a byte limit and validates the history size itself. Each send carries a `clientRequestId`; admission, concurrency and daily allowances are enforced durably in `model_requests` before any provider call.
 
 One normal provider call returns JSON with reply first, text/option edits, grouped numeric values and their basis, findings, optional questions and an eligible research request. The server validates editable fields, IDs, numeric bounds, dependencies and source-supported endpoints, then applies changes atomically. One bounded repair can address a provider/validation error. Normal replies are not replaced by a fixed intake script. Structural correctness does not prove semantic understanding.
 
@@ -45,7 +45,7 @@ Only a validated complete response updates the draft. A reply for an older draft
 
 ## Models and streaming
 
-Current prompt: `simulate-chat-30`. Cookin-provided AI uses DeepSeek; a workspace on its own key may choose DeepSeek or Groq.
+Current prompt: `simulate-chat-31`. It adds the workspace’s company context (Sources → Company context) as a labeled, user-provided block: background for framing and terminology, never a cited source for a number. Cookin-provided AI uses DeepSeek; a workspace on its own key may choose DeepSeek or Groq.
 
 | Mode | DeepSeek | Scope |
 | --- | --- | --- |

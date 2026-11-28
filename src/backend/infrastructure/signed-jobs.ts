@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { estimateRun } from '../decisions/decision-records';
-import { refreshWatch } from '../evidence/source-watches';
+import { refreshWatch } from '../sources/source-refresh';
 
 const jobSchema = z.object({
   type: z.enum(['estimate', 'watch']),
@@ -40,5 +40,5 @@ export async function verifyJob(request: Request) {
 
 export async function processJob(job: Job) {
   if (job.type === 'estimate') return estimateRun(job.id);
-  return refreshWatch(job.id, job.workspace);
+  return refreshWatch(job.id, { workspace: job.workspace });
 }

@@ -36,8 +36,8 @@ export function stripMarkup(markup: string) {
   return reviewableText(doc.body.textContent ?? '');
 }
 
-export async function previewWeb(url: string): Promise<EvidenceInput> {
-  const page = await sourcePage(url);
+export async function previewWeb(url: string, hosts: readonly string[] = []): Promise<EvidenceInput> {
+  const page = await sourcePage(url, { hosts });
   return parseWebEvidence(page.body, page.url);
 }
 

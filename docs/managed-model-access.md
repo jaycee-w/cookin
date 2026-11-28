@@ -59,14 +59,14 @@ A turn keeps the account it was admitted with. If that account fails, Cookin nev
 - If any call’s usage is unknown (a dropped stream, a timeout or Stop), the full reservation is kept and the status is `usage_unknown`.
 - A lease that expires (a crashed process) is settled the same way by the next admission.
 
-**Transport.** `src/backend/models/model-transport.ts` is the only module that knows provider URLs and how the key is attached. Chat, public research and the legacy background assessment all use it.
+**Transport.** `src/backend/models/model-transport.ts` is the only module that knows provider URLs and how the key is attached. Chat, public research, optional source triage and the legacy background assessment all use it.
 
 ## Data model
 
 | Table | Fields and use |
 | --- | --- |
 | `workspace_ai_access` | One optional row per workspace. Columns:<br>• `status`: `default`, `enabled` or `suspended`. Operator-owned; workspace admins cannot change it.<br>• `credential_mode`: `managed` or `own_key`. Chosen by a workspace admin through the `ai-credential-mode` action.<br>• `daily_turn_limit`: an operator override.<br>• `note`, `updated_by`, `updated_at`.<br>No row means: follow the policy, with managed credentials. |
-| `model_requests` | One row per logical AI turn:<br>• actor, workspace, `client_request_id`, and a keyed `fingerprint` of the inputs;<br>• `purpose`, `billing`, mode, model and prompt version;<br>• `status`, reserved and settled micro-USD, token counts, provider calls, error code, lease and timestamps.<br>**Prompts, replies and source text are never stored.** |
+| `model_requests` | One row per logical AI turn:<br>• actor, workspace, `client_request_id`, and a keyed `fingerprint` of the inputs;<br>• `purpose` (`chat`, or `source-triage` for the optional [source triage](source-monitoring.md#optional-ai-triage), capped by `COOKIN_SOURCE_TRIAGE_DAILY`), `billing`, mode, model and prompt version;<br>• `status`, reserved and settled micro-USD, token counts, provider calls, error code, lease and timestamps.<br>**Prompts, replies and source text are never stored.** |
 
 ## Configuration
 

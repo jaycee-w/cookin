@@ -7,7 +7,7 @@ import { ENGINE_VERSION, horizonDate, simulate, type Simulation } from '../../sh
 import type { Identity, Workspace } from '../workspaces/workspace-access';
 import { CookinError } from '../infrastructure/http-error';
 import { first, rows, transaction } from '../infrastructure/postgres';
-import { listEvidence, toEvidence } from '../evidence/evidence-store';
+import { listEvidence } from '../evidence/evidence-store';
 import { assess, modelEvidence, modelPromptVersions } from './model-assessment';
 import { approvedModel } from './model-connection';
 import { modelSafeInput, validateForecastBasis } from './forecast-basis';
@@ -49,11 +49,11 @@ export async function selectedEvidence(workspace: string, input: DecisionInput, 
   const unique = [...new Set(input.evidenceIds)];
   const selected = await listEvidence(workspace, unique);
   if (selected.length !== unique.length) throw new CookinError('One of the selected evidence items is no longer available.');
-  if (selected.some(item => item.coverage === 'metadata')) throw new CookinError('Attach an attributable excerpt before using a metadata-only signal.');
+  if (selected.some(item => item.coverage === 'metadata')) throw new CookinError('Attach an attributable excerpt before using a headline-only update.');
   if (decision && unique.length && await first(
     "SELECT 1 FROM decision_signals s JOIN decisions d ON d.id=s.decision_id WHERE d.workspace_id=$1 AND s.decision_id=$2 AND s.evidence_id=ANY($3::uuid[]) AND s.status='new' LIMIT 1",
     [workspace, decision, unique],
-  )) throw new CookinError('Review new watchlist signals before using them in the forecast.');
+  )) throw new CookinError('Review the new source update before using it in the forecast.');
   return selected;
 }
 
@@ -159,14 +159,6 @@ export async function estimateRun(id: string) {
     await rows("UPDATE runs SET status='failed',error=$2,updated_at=now() WHERE id=$1 AND status='estimating'",
       [run.id, error instanceof Error ? error.message.slice(0, 240) : 'Assessment failed.']);
   }
-}
-
-export async function listSignals(workspace: string, decision: string) {
-  const list = await rows<Parameters<typeof toEvidence>[0] & { status: string }>(
-    'SELECT e.id,e.item,e.imported_at,s.status FROM decision_signals s JOIN evidence_versions e ON e.id=s.evidence_id ' +
-    'WHERE s.decision_id=$1 AND e.workspace_id=$2 AND (e.expires_at IS NULL OR e.expires_at>now()) ORDER BY s.created_at DESC LIMIT 30', [decision, workspace],
-  );
-  return list.map(row => ({ ...toEvidence(row), status: row.status }));
 }
 
 export type Choice = {

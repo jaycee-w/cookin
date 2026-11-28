@@ -1,6 +1,6 @@
 import { metricValue } from '@/shared/simulation';
 import type { DecisionInput, Evidence } from '@/shared/decision-schema';
-import type { StagedWatch, Watch } from '@/frontend/evidence/watchlist-panel';
+import { formatLabels, type Source, type StagedWatch } from '@/frontend/sources/source-types';
 import { ForecastBasis } from './forecast-basis';
 import { DataUse } from '@/frontend/evidence/data-use';
 
@@ -8,8 +8,8 @@ function value(amount: number, unit: string) {
   return Number.isFinite(amount) ? metricValue(amount, unit) : '—';
 }
 
-export function DecisionContext({ input, evidence, workspace, watches, pendingWatches = [], newSignals, onAttach, onFollow }: {
-  input: DecisionInput; evidence: Evidence[]; watches: Watch[]; pendingWatches?: StagedWatch[]; newSignals: number;
+export function DecisionContext({ input, evidence, workspace, watches, pendingWatches = [], newUpdates, onAttach, onFollow }: {
+  input: DecisionInput; evidence: Evidence[]; watches: Source[]; pendingWatches?: StagedWatch[]; newUpdates: number;
   workspace?: string;
   onAttach: () => void; onFollow: () => void;
 }) {
@@ -44,21 +44,21 @@ export function DecisionContext({ input, evidence, workspace, watches, pendingWa
       <DataUse workspace={workspace} />
     </section>
     <section className="simulate-context-section">
-      <div className="simulate-context-row"><h3>Watchlist <span>{watchCount}</span></h3>
-        <button type="button" className="simulate-text-button" aria-label={watchCount ? 'Manage watches' : undefined} onClick={onFollow}>{watchCount ? 'Manage' : 'Follow a source'}</button></div>
+      <div className="simulate-context-row"><h3>Sources <span>{watchCount}</span></h3>
+        <button type="button" className="simulate-text-button" aria-label={watchCount ? 'Manage sources' : undefined} onClick={onFollow}>{watchCount ? 'Manage' : 'Add sources'}</button></div>
       {watchCount ? <ul className="simulate-watch-list">
         {pendingWatches.map(watch => <li key={watch.key}>
           {watch.locator.startsWith('https://') ? <a href={watch.locator} target="_blank" rel="noreferrer">{watch.title}</a> : <strong>{watch.title}</strong>}
-          <small>Pending follow · {watch.sourceKind === 'sample' ? 'Refresh on demand' : watch.active ? watch.cadence : 'Paused'}</small>
+          <small>Followed on save · {watch.sourceKind === 'set' ? 'Collection' : watch.sourceKind === 'sample' ? 'Checked on demand' : watch.active ? watch.cadence : 'Paused'}</small>
           {watch.topics.length > 0 && <small>{watch.topics.join(' · ')}</small>}
         </li>)}
         {watches.map(watch => <li key={watch.id}>
           {watch.locator.startsWith('https://') ? <a href={watch.locator} target="_blank" rel="noreferrer">{watch.title}</a> : <strong>{watch.title}</strong>}
-          <small>{watch.kind === 'sample' ? 'Fictional source' : watch.active ? watch.cadence : 'Paused'}{watch.status === 'failed' ? ' · Refresh failed' : ''}</small>
+          <small>{watch.kind === 'sample' ? 'Fictional source' : formatLabels[watch.format] + ' · ' + (watch.active ? watch.cadence : 'Paused')}{watch.failure_count > 0 ? ' · Last check failed' : ''}</small>
           {watch.topics.length > 0 && <small>{watch.topics.join(' · ')}</small>}
         </li>)}
-      </ul> : <p className="caption">Follow market updates relevant to this decision.</p>}
-      {newSignals > 0 && <a className="simulate-signal-link" href="#watchlist-signals">{newSignals} {newSignals === 1 ? 'signal' : 'signals'} to review →</a>}
+      </ul> : <p className="caption">Follow news, podcasts, YouTube or events that could change this decision.</p>}
+      {newUpdates > 0 && <a className="simulate-signal-link" href="#source-updates">{newUpdates} {newUpdates === 1 ? 'update' : 'updates'} to review →</a>}
     </section>
   </aside>;
 }

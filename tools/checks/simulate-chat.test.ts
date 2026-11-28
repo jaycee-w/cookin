@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import type { QueryResultRow } from 'pg';
@@ -208,7 +208,8 @@ test('recent conversation retains up to twelve turns while respecting the byte b
 test('chat loads approved selected attachment bodies and only reviewed excerpts from selected watches', async () => {
   const pg = await PGlite.create();
   try {
-    await pg.exec(await readFile(new URL('../../netlify/database/migrations/20261119000100_initial/migration.sql', import.meta.url), 'utf8'));
+    const migrations = new URL('../../netlify/database/migrations/', import.meta.url);
+    for (const name of (await readdir(migrations)).sort()) await pg.exec(await readFile(new URL(name + '/migration.sql', migrations), 'utf8'));
     const workspace = randomUUID();
     const otherWorkspace = randomUUID();
     const decision = randomUUID();
@@ -263,6 +264,11 @@ test('chat loads approved selected attachment bodies and only reviewed excerpts 
     await pg.query("INSERT INTO decision_signals (decision_id,evidence_id,status) VALUES ($1,$2,'new')",
       [reusedDecision, approvedWatchEvidence]);
     assert.deepEqual(await chatSources(workspace, reopenedInput, read), []);
+    // A dismissed update never reaches this decision's chat, as an attachment or through its source.
+    await pg.query("UPDATE decision_signals SET status='dismissed' WHERE decision_id=$1 AND evidence_id=$2", [reusedDecision, approvedWatchEvidence]);
+    assert.deepEqual(await chatSources(workspace, reopenedInput, read), []);
+    await pg.query('INSERT INTO watch_targets (watch_id,decision_id) VALUES ($1,$2)', [watch, reusedDecision]);
+    assert.deepEqual(await chatSources(workspace, { ...reopenedInput, draft: { ...empty, evidenceIds: [] }, watchIds: [watch] }, read), []);
 
     await assert.rejects(chatSources(workspace, { ...input, draft: { ...empty, evidenceIds: [foreign] } }, read), /selected evidence items/);
     await assert.rejects(chatSources(workspace, { ...input, watchIds: [otherWatch] }, read), /selected watches/);

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkOfficeZip, textExcerpts, transcriptExcerpts } from '../../src/shared/text-excerpts';
 import { parseWebEvidence, toEvidence } from '../../src/backend/evidence/evidence-store';
-import { feedItems, matchesTopics, youtubeLocator } from '../../src/backend/evidence/source-watches';
+import { feedItems } from '../../src/backend/sources/adapters/feed';
+import { youtubeLocator } from '../../src/backend/sources/adapters/youtube';
+import { matchUpdate } from '../../src/backend/sources/source-match';
 
 test('SRT and VTT preserve timestamp locators', () => {
   const content = 'WEBVTT\n\n00:00:02.090 --> 00:00:04.100\nWe launched reporting.\n\n2\n00:00:05,230 --> 00:00:09,000\nExports remain enterprise.';
@@ -42,8 +44,8 @@ test('RSS and Atom retain the canonical article links and searchable text', () =
   assert.equal(rss[0].sourceKey, 'watch-test:a');
   assert.equal(atom[0].publishedAt, '2026-11-19T12:00:00.000Z');
   assert.equal(atom[0].origin, 'https://example.org/beta');
-  assert.ok(matchesTopics(rss[0], ['advanced reports']));
-  assert.ok(!matchesTopics(atom[0], ['billing']));
+  assert.ok(matchUpdate(rss[0], ['advanced reports'], []).matched);
+  assert.ok(!matchUpdate(atom[0], ['billing'], []).matched);
   assert.throws(() => feedItems(watch, '<html></html>', 'https://example.org'), /RSS or Atom/);
 });
 
