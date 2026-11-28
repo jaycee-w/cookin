@@ -56,17 +56,18 @@
 
 /* How it works */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
-.step-card { display: grid; grid-template-rows: auto 1fr; border: 1px solid var(--hairline); border-radius: var(--radius-m); background: var(--surface); overflow: hidden; }
+.step-card { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--hairline); border-radius: var(--radius-m); background: var(--surface); overflow: hidden; }
 .step-copy { display: grid; gap: var(--space-1); padding: var(--space-3); }
 .step-copy h3 { font-size: var(--text-l); font-weight: 500; letter-spacing: var(--tracking-tight); }
 .step-copy p:not(.eyebrow) { color: var(--ink-2); }
-.mock { display: grid; align-content: start; gap: 10px; min-height: 240px; padding: var(--space-3); border-top: 1px solid var(--hairline); background: var(--canvas); font-size: var(--text-s); }
+.mock { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; min-height: 240px; padding: var(--space-3); border-top: 1px solid var(--hairline); background: var(--canvas); font-size: var(--text-s); }
 .mock-bubble { justify-self: end; max-width: 88%; padding: 10px 14px; border-radius: var(--radius-m) var(--radius-m) var(--space-half) var(--radius-m); background: var(--surface-sunken); }
 .mock-reply { display: flex; gap: 10px; }
 .mock-reply .chat-avatar { width: 24px; height: 24px; }
 .mock-chip { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-pill); background: var(--surface); font-size: var(--text-xs); }
 .mock-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-s); background: var(--surface); }
 .mock-row > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mock-row > svg, .mock-row > .caption { flex: none; white-space: nowrap; font-size: var(--text-xs); }
 .mock-toggle { width: 28px; height: 16px; flex: none; border-radius: var(--radius-pill); background: var(--hairline-strong); position: relative; }
 .mock-toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); }
 .mock-toggle[data-on="true"] { background: var(--ink); }

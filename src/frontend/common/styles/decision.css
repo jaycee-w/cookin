@@ -118,7 +118,7 @@
 .context-rail .tab-list { flex: none; gap: var(--space-2); padding: 0 var(--space-2); }
 .context-rail .tab-list button { font-size: var(--text-s); padding-block: 18px 16px; }
 .rail-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.rail-section { display: grid; gap: 12px; padding: var(--space-2); overflow-wrap: anywhere; }
+.rail-section { display: grid; align-content: start; gap: 12px; padding: var(--space-2); overflow-wrap: anywhere; }
 .rail-section + .rail-section { border-top: 1px solid var(--hairline); }
 .rail-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .rail-row h3 span { margin-left: 6px; color: var(--ink-2); font: 500 12px/1 var(--font-mono); }
