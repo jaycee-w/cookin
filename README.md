@@ -23,7 +23,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 
 The [landing page](https://app.usecookin.com) has a live demo: its sliders rerun the simulation in the browser. Sign in with Google, open or create a team workspace, and choose **New decision**. The fictional [guided demo](https://app.usecookin.com/demo) needs no sign-in and uses a guided flow, not a model.
 
-The decision page puts the chat on the left and the context rail on the right (**Brief · Evidence · Updates**). The workflow bar above them shows **Draft → Preview → Saved** and the one next action.
+The decision page puts the chat on the left and the context rail on the right (**Brief · Evidence · Updates**; under the results once a run is saved). The workflow bar above them shows **Draft → Preview → Saved** and the one next action.
 
 1. **Describe the decision** in ordinary language. Attach company records or sources through **+ → Attach evidence**, before or after the decision is saved. Each file’s **Allow AI to read** setting decides what the model sees.
 2. **Choose a mode.**
@@ -75,7 +75,7 @@ COOKIN_SIMULATE_CHAT=1 npm run dev:local
 
 ```sh
 npm run check     # TypeScript
-npm test          # deterministic tests (95)
+npm test          # deterministic tests (98)
 npm run build     # production build
 npm run smoke     # HTTP regression; needs the local server and its disposable database
 COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres npm run jobs:run   # one scheduled pass
@@ -121,7 +121,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 | Google OAuth | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Authorized redirect: `https://app.usecookin.com/api/auth/callback/google` |
 | Team chat | `COOKIN_SIMULATE_CHAT=1`. Optional `COOKIN_SIMULATE_CHAT_WORKSPACES` limits it to listed IDs; empty means all team workspaces |
 | Managed AI | `COOKIN_MANAGED_DEEPSEEK_API_KEY`, set by the owner as a server-only variable, and `COOKIN_MANAGED_AI_POLICY=open`. Allowance variables are in [managed model access](docs/managed-model-access.md#configuration) |
-| Connectors | Slack, Linear and Notion OAuth redirect to `/api/connect/:provider`; Slack interactions go to `/api/slack` |
+| Connectors | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `LINEAR_CLIENT_*`, `NOTION_CLIENT_*`. OAuth redirects to `/api/connect/:provider`; Slack interactions go to `/api/slack`. `.env.example` lists every variable |
 | Source hosts | Workspace admins admit hosts in the app. `COOKIN_SOURCE_HOSTS` and `COOKIN_POSTGRES_HOSTS` extend the global allowlists. Public-address and redirect checks always apply |
 | Background work | Cron service **cookin-jobs** (ID `09e52999-e5db-452a-92ef-d076196cd62a`):<br>• same source as `cookin-app`;<br>• start command `npm run jobs:run`, schedule `*/30 * * * *`, restart policy Never;<br>• variables are references only: `DATABASE_URL=${{cookin-app.DATABASE_URL}}`, `COOKIN_ENCRYPTION_KEY=${{cookin-app.COOKIN_ENCRYPTION_KEY}}`, `RAILPACK_PRUNE_DEPS=false` |
 | Source triage (optional) | `COOKIN_SOURCE_TRIAGE=1`, capped by `COOKIN_SOURCE_TRIAGE_DAILY` (default 60). Off |
@@ -167,7 +167,15 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - Railway’s multi-hop `X-Forwarded-For` had left every visitor in one shared bucket.
   - `workspace-access.ts` now reads Railway’s `X-Real-IP` first.
 - **`-r3`.** **Reuse in a new decision** keeps option IDs, so supported values keep their basis.
-- **`phase6-2026-11-28`.** The Square-like redesign and the landing page at `/`. No migration, no prompt change; the engine output is byte-identical (only `drawEffects()` was extracted for the landing hero).
+- **`phase6-2026-11-28`.** The redesign (design tokens in `tokens.css`) and the landing page at `/`. No migration, no prompt change; the engine output is byte-identical (only `drawEffects()` was extracted for the landing hero).
+- **`-r2`.** Chat no longer asks an answered question again. In a live trial, answering a two-field clarification card brought the same question back:
+  - several clarification answers now travel with their questions, not as bare values;
+  - model history always keeps the questions a card showed;
+  - prompt `simulate-chat-32` treats an answered question (including “not sure”) as settled, and Instant points to **Develop forecast · Thinking** instead of postponing estimates;
+  - a new card drops any field that repeats an answered question word for word;
+  - the repair hint for a user-stated figure mislabeled as reported now names the right kind, so those turns recover instead of failing the draft checks.
+
+  No migration; the engine is unchanged.
 
 **Accepted on the product domain** (fictional data only):
 - **Phase 3.** Google sign-in and a manual scenario:
@@ -207,6 +215,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - `npm run check`, 95 tests and `npm run build` pass; `npm run smoke` passes against a fresh `COOKIN_LOCAL_DATABASE_DIR`;
   - engine parity: `simulate()` output is identical to `main` before the change for 16 seed/risk combinations, and a test ties the landing hero’s draws to the engine’s medians;
   - browser regression on desktop and at 375 px: chat → Thinking (one managed turn, 27.7 s, allowance 40 → 39) → Ready → preview → save → reload (saved values equal the preview) → export; Sources (**Check now**, Updates); demo **Review impact** → suggested assumptions → revised run (53% → 20%); Settings; landing (live demo sliders recompute, 53% → 81%); guided demo; no horizontal scroll at 375 px. Screenshots are in `.local/phase6-evidence/`.
+- **r2** (November 28, local managed DeepSeek, fictional Brazil expansion):
+  - the reported turn (a Hong Kong clarification answered with 500 and 4,000,000) was replayed 7 times: no repeated question, no failed turn. Before the fix, 2 of 4 replays failed the draft checks;
+  - every repair of a user figure mislabeled as reported succeeded on its second attempt (5 of 5);
+  - the 10 chat-benchmark cases about questions and clarifications passed 8 of 10 both before and after. Case 30 now passes. Case 9 misses only a wording regex: its target is still the correct 24%. Case 35 failed both times;
+  - in the browser, card answers arrive labeled, “Not sure” is respected and the card is not repeated;
+  - check, 98 tests and build pass.
 - **Phase 2 connectors.** Slack, Linear, Notion and Datawrapper were accepted on the Railway sandbox on November 22–24.
 
 **Not verified on the product domain:**
@@ -217,6 +231,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 - Optional source triage, which is off.
 
 **Known issues:**
+- Instant still occasionally re-asks a reworded version of a question the user declined; the word-for-word safeguard does not catch rewording.
 - The demo’s **Review impact** saves through the legacy run path, which never records **Revised after** (only `save-preview` does). Unchanged in Phase 6.
 - Exports keep their earlier wording: the CSV column and the Datawrapper chart title still say “target hit rate”.
 - The production install reports 63 npm advisories (37 high, 22 moderate, 4 low, none critical), mostly under the legacy Netlify tooling. Passing functional checks is not a clean security audit.

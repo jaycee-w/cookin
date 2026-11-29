@@ -25,6 +25,21 @@ export function currentChatQuestions(draft: ChatDraft | DecisionInput, proposed:
   return JSON.stringify(context) === chatQuestionDraftKey(draft) ? proposed : null;
 }
 
+const questionText = (label: string) => label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * Drops card fields that repeat, word for word, a question the user answered in
+ * the message that produced this card ("not sure" counts as an answer). The
+ * prompt already forbids asking again; this keeps a lapse from showing it twice.
+ */
+export function withoutAnsweredQuestions(card: ChatQuestions | null, answered: string[]): ChatQuestions | null {
+  if (!card || !answered.length) return card;
+  const settled = new Set(answered.map(questionText));
+  const fields = card.fields.filter(field => !settled.has(questionText(field.label)));
+  if (fields.length === card.fields.length) return card;
+  return fields.length ? { ...card, fields } : null;
+}
+
 export function missingChatFields(draft: ChatDraft) {
   const missing: string[] = [];
   if (draft.question.trim().length < 4) missing.push('question');

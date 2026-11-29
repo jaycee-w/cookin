@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { nextDecisionStep } from '@/shared/simulate-conversation';
 import type { DecisionInput, Evidence } from '@/shared/decision-schema';
-import { boundedChatHistory, chatHistoryLimit, type ChatMode, type ChatTurnResponse } from '@/shared/simulate-chat';
+import type { ChatMode, ChatTurnResponse } from '@/shared/simulate-chat';
 import type { ChatProgress, ChatStreamEvent } from '@/shared/chat-stream';
-import { currentChatQuestions } from '@/shared/chat-questions';
+import { currentChatQuestions, withoutAnsweredQuestions } from '@/shared/chat-questions';
 import { canDevelopForecast, simulationGaps } from '@/shared/simulation-flow';
-import { ChatRequestError, chatSubmissionMessage, chatTurnsForEvidence } from '../simulate-chat-client';
+import { ChatRequestError, chatHistoryFromTurns, chatSubmissionMessage, chatTurnsForEvidence } from '../simulate-chat-client';
 
 export type Turn = {
   user: string; contextKey?: string; assistant?: string; questions?: ChatTurnResponse['questions'];
@@ -24,7 +24,8 @@ export type ChatRequestContext = {
 export type ChatPrefill = { key: string; text: string; mode: ChatMode };
 export type ChatHandler = (message: string, history: ChatMessage[], context: ChatRequestContext) =>
   Promise<Pick<ChatTurnResponse, 'reply' | 'citations' | 'questions' | 'mode' | 'evidence'>>;
-type Request = { message: string; fromComposer: boolean };
+/** One intentional send. `answered` lists the card questions it answers, so a new card cannot ask them again. */
+type Request = { message: string; fromComposer: boolean; answered?: string[] };
 
 /** User-facing copy for a failed turn; adds the local reset time when the server gives one. */
 function chatErrorMessage(error: unknown) {
@@ -86,7 +87,7 @@ export function useChatSession({ input, onPatch, attached, hasWatchSources, busy
   useEffect(() => {
     if (sending || busy || !restartRequest) return;
     setRestartRequest(null);
-    void submitMessage(restartRequest.message, restartRequest.fromComposer, 'instant');
+    void submitMessage(restartRequest.message, restartRequest.fromComposer, 'instant', restartRequest.answered);
   }, [sending, busy, restartRequest]);
 
   // Keep the newest output in view unless the reader scrolled up; a new question card scrolls to its top.
@@ -116,7 +117,7 @@ export function useChatSession({ input, onPatch, attached, hasWatchSources, busy
     }
   }, [answer, canReply, sending]);
 
-  async function submitMessage(reply: string, fromComposer = false, requestMode = mode) {
+  async function submitMessage(reply: string, fromComposer = false, requestMode = mode, answered: string[] = []) {
     if (!reply.trim() || busy || sendingRef.current) return;
     if (!onChat) {
       if (!step) return;
@@ -132,7 +133,7 @@ export function useChatSession({ input, onPatch, attached, hasWatchSources, busy
     setMode(requestMode);
     followOutput.current = true;
     setSending(true);
-    activeRequest.current = { message: reply, fromComposer };
+    activeRequest.current = { message: reply, fromComposer, answered };
     setChatError('');
     setFailedRequest(null);
     setChatNotice('');
@@ -145,11 +146,7 @@ export function useChatSession({ input, onPatch, attached, hasWatchSources, busy
     abort.current = controller;
     const activities: ChatProgress[] = [];
     try {
-      const priorMessages: ChatMessage[] = boundedChatHistory(chatTurnsForEvidence(turns, attached).slice(-chatHistoryLimit / 2).flatMap(turn => turn.assistant
-        ? [{ role: 'user' as const, text: turn.user.slice(0, 2000) }, { role: 'assistant' as const, text: (turn.assistant +
-            (turn.questions ? '\nQuestions shown: ' + turn.questions.fields.map(field => field.label +
-              (field.choices?.length ? ' Choices: ' + field.choices.map(choice => choice.label + ' — ' + choice.description).join('; ') : '')).join(' | ') : '')).slice(0, 2000) }]
-        : []));
+      const priorMessages: ChatMessage[] = chatHistoryFromTurns(chatTurnsForEvidence(turns, attached));
       const result = await onChat(reply, priorMessages, { mode: requestMode, signal: controller.signal, clientRequestId: crypto.randomUUID(),
         onEvent: event => {
           if (controller.signal.aborted) return;
@@ -159,7 +156,7 @@ export function useChatSession({ input, onPatch, attached, hasWatchSources, busy
         }, sourceRequestShown: turns.some(turn => (turn.questions && turn.questions.kind !== 'clarification') ||
         turn.questions?.fields.some(field => field.action === 'attach_evidence' || field.action === 'follow_source')) });
       setTurns(previous => [...previous, { user: reply, contextKey, assistant: result.reply, citations: result.citations,
-        questions: result.questions, mode: result.mode ?? requestMode, durationMs: Date.now() - start, activity: activities.slice(-12),
+        questions: withoutAnsweredQuestions(result.questions, answered), mode: result.mode ?? requestMode, durationMs: Date.now() - start, activity: activities.slice(-12),
         sources: result.evidence?.map(({ id, title }) => ({ id, title })) }].slice(-24));
       setDismissedQuestions(-1);
       setQuestionDraft({ key: '', values: {} });
@@ -169,7 +166,7 @@ export function useChatSession({ input, onPatch, attached, hasWatchSources, busy
       else {
         const typed = error instanceof ChatRequestError ? error : null;
         // Access problems need a settings change, not a resend.
-        setFailedRequest(typed?.code === 'AI_ACCESS_DISABLED' ? null : { message: reply, fromComposer });
+        setFailedRequest(typed?.code === 'AI_ACCESS_DISABLED' ? null : { message: reply, fromComposer, answered });
         setChatError(chatErrorMessage(error));
       }
     } finally {
@@ -186,7 +183,8 @@ export function useChatSession({ input, onPatch, attached, hasWatchSources, busy
     if (!canSend && !analyze) return;
     try {
       const message = onChat ? chatSubmissionMessage(answer, questions, questionAnswers, analyze) : answer.trim();
-      await submitMessage(message, Boolean(answer.trim()), analyze ? 'thinking' : mode);
+      const answered = questions?.fields.filter(field => questionAnswers[field.id]?.trim()).map(field => field.label) ?? [];
+      await submitMessage(message, Boolean(answer.trim()), analyze ? 'thinking' : mode, answered);
     } catch (error) {
       setFailedRequest(null);
       setChatError(error instanceof Error ? error.message : 'Could not prepare this message.');
@@ -195,7 +193,7 @@ export function useChatSession({ input, onPatch, attached, hasWatchSources, busy
 
   /** Composer submit: resend a failed message, or send the composer together with any answers and sources. */
   function send() {
-    if (chatError && failedRequest) void submitMessage(failedRequest.message, failedRequest.fromComposer);
+    if (chatError && failedRequest) void submitMessage(failedRequest.message, failedRequest.fromComposer, mode, failedRequest.answered);
     else void submitTogether();
   }
 

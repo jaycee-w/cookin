@@ -94,7 +94,7 @@ export function applyForecastBasis(previous: ChatDraft, draft: ChatDraft,
       : context.userMessages[proposal.userMessage];
     if (proposal.userMessage !== null && !userQuote) throw new Error('Reference an existing userSources message index.');
     if (proposal.kind === 'user' && !userQuote) throw new Error('User-provided values need their supporting user message index.');
-    if (proposal.kind === 'reported' && !proposal.citations.length) throw new Error('Reported observations need a source excerpt.');
+    if (proposal.kind === 'reported' && !proposal.citations.length) throw new Error('Reported observations need a source excerpt. A figure the user stated in chat is kind="user" with its userSources index.');
     if (proposal.kind === 'calculated' && !proposal.citations.length && !userQuote && !proposal.inputs.length) {
       throw new Error('A calculation needs source excerpts, user information, or referenced inputs.');
     }

@@ -47,7 +47,7 @@
   background: var(--surface-sunken); color: var(--ink-2); font: 500 11px/1.6 var(--font-mono); letter-spacing: 0.02em;
 }
 .status-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.status-healthy { background: var(--positive-tint); color: #145d5e; }
+.status-healthy { background: var(--positive-tint); color: var(--positive-ink); }
 .status-quiet, .status-pending, .status-paused { background: var(--surface-sunken); color: var(--ink-2); }
 .status-failing { background: var(--negative-tint); color: var(--negative); }
 .status-stale { background: var(--caution-tint); color: var(--caution); }

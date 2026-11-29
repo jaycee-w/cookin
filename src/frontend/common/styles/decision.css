@@ -200,7 +200,7 @@
 .forecast-basis-entry dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px var(--space-2); }
 .forecast-basis-entry dd { margin: 0; font-family: var(--font-mono); font-size: var(--text-xs); }
 .forecast-basis-entry ul { margin: 0; padding-left: 18px; }
-.basis-kind { align-self: start; width: fit-content; padding: 2px var(--space-1); border-radius: var(--radius-pill); background: var(--data-1-tint); color: #145d5e; font: 500 11px/1.5 var(--font-mono); }
+.basis-kind { align-self: start; width: fit-content; padding: 2px var(--space-1); border-radius: var(--radius-pill); background: var(--data-1-tint); color: var(--positive-ink); font: 500 11px/1.5 var(--font-mono); }
 .basis-kind.estimated { background: var(--data-2-tint); color: var(--caution); }
 .forecast-citations { display: grid; gap: var(--space-1); }
 .forecast-citations blockquote, .forecast-basis blockquote { margin: var(--space-1) 0; padding-left: 12px; border-left: 2px solid var(--hairline-strong); white-space: pre-wrap; }

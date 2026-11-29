@@ -50,7 +50,7 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.92em; }
 }
 .button svg { flex: none; }
 .button.primary { background: var(--ink); color: var(--surface); }
-.button.primary:hover:not([disabled]) { background: #2b2b2a; }
+.button.primary:hover:not([disabled]) { background: var(--ink-hover); }
 .button.outline { border-color: var(--hairline-strong); background: var(--surface); }
 .button.outline:hover:not([disabled]) { border-color: var(--ink); }
 .button.quiet { background: transparent; }
@@ -104,7 +104,7 @@ code, kbd, .mono { font-family: var(--font-mono); font-size: 0.92em; }
 
 /* Notices */
 .notice, .error, .warning { padding: var(--space-1) 12px; border-radius: var(--radius-s); font-size: var(--text-s); line-height: 1.5; }
-.notice { background: var(--positive-tint); color: #145d5e; }
+.notice { background: var(--positive-tint); color: var(--positive-ink); }
 .error { background: var(--negative-tint); color: var(--negative); }
 .warning { background: var(--caution-tint); color: var(--caution); }
 

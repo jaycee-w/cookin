@@ -1,6 +1,6 @@
 # Conversational Simulate — Current Architecture
 
-Updated November 27, 2026. Implemented behavior. [README](../README.md#deployment-and-verification) owns dated acceptance. Which account serves a turn, allowances and usage accounting are in [managed model access](managed-model-access.md); followed sources, updates and company context are in [source monitoring](source-monitoring.md).
+Updated November 28, 2026. Implemented behavior. [README](../README.md#deployment-and-verification) owns dated acceptance. Which account serves a turn, allowances and usage accounting are in [managed model access](managed-model-access.md); followed sources, updates and company context are in [source monitoring](source-monitoring.md).
 
 ## Interaction contract
 
@@ -12,7 +12,8 @@ Request company observations, documents, periods and constraints. Cookin’ deve
 
 ## One combined submission
 
-- The card and composer share one submission path: filled current answers + free text + selected source IDs and eligible watch IDs. The backend loads allowed excerpts into the same model request. Blank and stale answers are omitted; an oversized combined message is rejected without truncation.
+- The card and composer share one submission path: filled current answers + free text + selected source IDs and eligible watch IDs. The backend loads allowed excerpts into the same model request. Blank and stale answers are omitted; an oversized combined message is rejected without truncation. A single clarification answer is sent as a plain reply ("relative"); several answers, and every details or data card, keep their question labels so values such as "500" and "4000000" stay tied to what was asked.
+- Model history ends each assistant turn with the questions its card showed ("Questions shown: …"), kept inside the 2,000-character turn cap. The prompt treats a shown question as settled once answered, including "not sure" or a refusal, and never asks it again. If a new card still repeats an answered question word for word, the browser drops that field (`withoutAnsweredQuestions()` in `src/shared/chat-questions.ts`).
 - File import can save an evidence version to the library, independently of a decision. Selecting an attachment does not call the model or create a decision. Pending follows are linked only on save.
 - Selecting/removing evidence or changing analysis permission preserves partial answers. Changes to decision facts invalidate outdated cards. **Done · Back to chat**, **Continue questions** and chip removal make source selection reversible.
 - Successful validated completion clears submitted text/answers. Stop, errors and retry retain them. Completed turns identify the source snapshots included. Turns citing a removed or revoked source are excluded from subsequent model history.
@@ -31,7 +32,7 @@ Request company observations, documents, periods and constraints. Cookin’ deve
 
 Review opens partial drafts and displays Not supplied rather than hiding the entry or rendering NaN. Preview remains disabled while blocked. Its footer keeps the preview action visible below long explanations. Ready drafts suppress optional question cards that would distract from preview.
 
-The client prepares the deterministic result without database writes. Viewing the latest preview enables Save. A changed input invalidates the viewed preview; seed remains stable for comparisons. Server save rechecks the current source versions, engine, decision/prior-run ownership and watches, then recomputes the exact result in one idempotent transaction. Existing decisions append runs without overwriting history. The legacy background estimate/confirm/run workflow keeps its backend, but its controls are hidden; only the demo’s prepared sample review still uses it.
+The client prepares the deterministic result without database writes. Viewing the latest preview enables Save. A changed input invalidates the viewed preview; seed remains stable for comparisons. Server save rechecks the current source versions, engine, decision/prior-run ownership and watches, then recomputes the exact result in one idempotent transaction. Existing decisions append runs without overwriting history. The legacy background estimate/confirm/run workflow keeps its backend, but its controls were removed from the UI in Phase 6; only the demo’s prepared sample review still uses it.
 
 ## Turn endpoint and validation
 
@@ -45,7 +46,7 @@ Only a validated complete response updates the draft. A reply for an older draft
 
 ## Models and streaming
 
-Current prompt: `simulate-chat-31`. It adds the workspace’s company context (Sources → Company context) as a labeled, user-provided block: background for framing and terminology, never a cited source for a number. Cookin-provided AI uses DeepSeek; a workspace on its own key may choose DeepSeek or Groq.
+Current prompt: `simulate-chat-32`. Version 32 forbids asking an answered question again (rephrased or as a new card field) and tells Instant to point to Develop forecast · Thinking instead of postponing estimates with more questions. Since version 31 it adds the workspace’s company context (Sources → Company context) as a labeled, user-provided block: background for framing and terminology, never a cited source for a number. Cookin-provided AI uses DeepSeek; a workspace on its own key may choose DeepSeek or Groq.
 
 | Mode | DeepSeek | Scope |
 | --- | --- | --- |

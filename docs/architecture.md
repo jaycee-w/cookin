@@ -41,11 +41,11 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | URL | Feature | Server data | Main component |
 | --- | --- | --- | --- |
 | `/` | Landing page: hero canvas of the sample decision’s seeded draws, a live demo whose sliders rerun the engine in the browser, how it works, sources, trust | none; `src/shared/packaging-sample.ts` | `src/app/(public)/page.tsx` + `frontend/marketing/*` |
-| `/demo` | Guided fictional walkthrough; starts an anonymous 24-hour sample workspace (`use-demo-launch.ts`) | none | `frontend/workspaces/demo-walkthrough.tsx` |
+| `/demo` | Guided fictional walkthrough; starts an anonymous 24-hour sample workspace (`use-demo-launch.ts`, also behind the landing page’s “Open the full sample workspace”) | none | `frontend/workspaces/demo-walkthrough.tsx` |
 | `/sign-in` | Google sign-in; in loopback development, the local demo PM | `identity()` | `frontend/workspaces/sign-in-form.tsx` |
 | `/workspace` | Lists my workspaces; creates a workspace | `workspace_members`, `workspaces` | `frontend/workspaces/workspace-create.tsx` |
 | `/workspace/:id` | Decisions (the library) and "Needs a review" (new updates, due reviews) | `listDecisions()` | page file |
-| `/workspace/:id/decisions/:decision` (`new` for a fresh one; `?review=<evidence>` opens chat about an update) | The decision workspace: workflow bar (Draft → Preview → Saved), chat, context rail (Brief · Evidence · Updates), draft, review, preview, save, export, Add sources, team choice, outcome | `findDecision`, `listEvidence`, `listRuns`, `listUpdates`, `listSources`, `listSourceSets`, `workspaceHosts`, `listChoices`, `listOutcomes`, `getPreset`, `connectionList` | `frontend/decisions/decision-editor.tsx` (with `editor/*`) + `simulate-conversation.tsx` (with `chat/*`); `frontend/sources/decision-sources.tsx`, `updates-list.tsx` |
+| `/workspace/:id/decisions/:decision` (`new` for a fresh one; `?review=<evidence>` opens chat about an update; `new?reuse=<decision>&run=<run>` starts from a saved run) | The decision workspace: workflow bar (Draft → Preview → Saved), chat, context rail (Brief · Evidence · Updates), draft, review, preview, save, export, Add sources, team choice, outcome | `findDecision`, `listEvidence`, `listRuns`, `listUpdates`, `listSources`, `listSourceSets`, `workspaceHosts`, `listChoices`, `listOutcomes`, `getPreset`, `connectionList` | `frontend/decisions/decision-editor.tsx` (with `editor/*`) + `simulate-conversation.tsx` (with `chat/*`); `frontend/sources/decision-sources.tsx`, `updates-list.tsx` |
 | `/workspace/:id/sources` | Tabs: Updates (inbox) · Sources (cards, Add source, collections) · Files (import, evidence library) · Company context | `listUpdates`, `listSources`, `listSourceSets`, `getCompanyContext`, `workspaceHosts`, `listEvidence`, `listDecisions`, `connectionList` | `frontend/sources/*`, `frontend/evidence/evidence-import.tsx` |
 | `/workspace/:id/settings` | AI (provider and allowance, BYOK); members; connected services; exports; chart defaults | `aiStatus`, `workspaceAiAccess`, `connectionList`, members, `getPreset` | `frontend/workspaces/workspace-settings.tsx` |
 | `/reports/:run` | Read-only shared report for a saved run (per-run grants) | `findReport`, `reportView` | page file + `simulation-chart.tsx` |
@@ -71,7 +71,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | --- | --- | --- | --- |
 | `save-preview` | member | Recomputes the exact previewed simulation and saves the decision, the run and staged follows (sources, collections, new sources under the host rule) in one transaction; links reviewed updates the run includes (`resulting_run_id`) | `decisions`, `runs`, `watches`, `watch_targets`, `source_set_decisions`, `decision_signals` |
 | `save-decision` | member | Saves a draft without running | `decisions` |
-| `preview-model`, `create-run`, `run-status` | member | Legacy background estimate (own key only) and manual runs | `pending_actions`, `runs` |
+| `preview-model`, `create-run`, `run-status` | member | Legacy background estimate (own key only) and manual runs. Since Phase 6 no page calls `preview-model`; the demo’s sample review uses `create-run` and `run-status` | `pending_actions`, `runs` |
 | `choice` | member | Records the team’s chosen option | `decision_choices`, `decisions` |
 | `outcome` | member | Records an observed result | `outcomes` |
 | `review-signal` | member | Marks an update reviewed, or attaches it to the draft (**Add as evidence**); headline-only items cannot be attached | `decision_signals`, `decisions` |
@@ -104,6 +104,7 @@ Demo workspaces allow only a small set of these actions, capped at 100 writes pe
 | `workspaces/page-access.ts` | Access gate for server pages |
 | `workspaces/workspace-actions.ts` | Validates and dispatches every workspace action |
 | `workspaces/demo-sessions.ts` | Anonymous sample workspaces, their cookie and write budget |
+| `workspaces/validation-message.ts` | Turns schema errors into field names a person recognizes (“Option 2 · Low extra effect · …”) |
 | `decisions/decision-records.ts` | Decisions, runs, choices, outcomes, chart presets; legacy background estimate |
 | `decisions/save-preview.ts` | Atomic, idempotent save of an exact preview (decision + run + follows + "Revised after" links) |
 | `decisions/simulate-chat.ts` | One chat turn: sources and company context → model access → admission → provider call → validation → settlement |
@@ -121,6 +122,7 @@ Demo workspaces allow only a small set of these actions, capped at 100 writes pe
 | `models/ai-errors.ts` | Typed AI error codes and retry dispositions |
 | `evidence/evidence-store.ts` | Immutable evidence versions (content-hash dedup), web text extraction |
 | `sources/adapters/*` | `feed.ts` (RSS/Atom/podcast, bounded transcripts), `youtube.ts` (public RSS, handle resolution, optional Data API), `page.ts` (headlines, Readability full text), `social.ts` (Bluesky), `data.ts` (JSON, PostgreSQL view), `index.ts` (dispatch) |
+| `sources/source-types.ts` | The `Watch` row type and the network context adapters receive |
 | `sources/source-detect.ts` | Paste-a-link detection |
 | `sources/source-library.ts` | Sources, collections, company context, per-workspace host admission and deduplication |
 | `sources/source-refresh.ts` | Lease claim, capture, enrichment, evidence storage, matching, health and backoff; due-source query |
@@ -136,6 +138,7 @@ Demo workspaces allow only a small set of these actions, capped at 100 writes pe
 | `infrastructure/chat-completion-stream.ts` | Parses the provider’s SSE stream; emits public reply text only |
 | `infrastructure/job-dispatch.ts`, `signed-jobs.ts` | Background job dispatch: a Netlify worker when configured; otherwise a source check runs inline and a legacy estimate runs after the response |
 | `infrastructure/bounded-body.ts` | Byte-limited request body reader |
+| `infrastructure/http-error.ts` | `CookinError`: an error with an HTTP status and a message safe to show |
 
 ## 5. Frontend modules
 
@@ -147,6 +150,9 @@ All UI is client or server React under `src/frontend/`. Pages in `src/app/` only
 | `common/icons.tsx` | Hand-drawn inline SVG icons (20 px grid, 1.5 px stroke, `currentColor`) |
 | `common/result-copy.ts` | The product’s words for results (“Chance of hitting target”, “Likely range (80%)”, “Chance it changes nothing”) and the one permission name, “Allow AI to read”. `plainCopy()` translates the model-facing term “chance of no additional impact” where it reaches a person; prompts and saved records keep the original term |
 | `common/brand.tsx`, `scroll-edge.tsx` | Wordmark, public navigation and footer |
+| `common/use-ai-status.ts` | Loads `/ai-status` in the browser and words the line under the composer |
+| `common/workspace-client.ts` | `requestJSON`, `workspaceRequest` and `useTask` for posting workspace actions |
+| `marketing/data-colors.ts` | The four data colors for canvas and SVG drawing |
 | `marketing/hero-canvas.tsx` | The landing hero: real seeded draws (`drawEffects()` in `src/shared/simulation.ts`) fan out from today, settle into the medians, then drift through the remaining draws. Pauses off-screen; reduced motion renders the settled frame only |
 | `marketing/live-demo.tsx`, `range-chart.tsx` | Sliders move one option’s effect range and its chance of changing nothing; `simulate()` reruns with the sample seed and a lightweight SVG redraws the bands |
 | `marketing/product-mocks.tsx`, `reveal.tsx` | Static HTML pictures of chat, evidence, results and an update card; IntersectionObserver reveals |
@@ -157,10 +163,15 @@ All UI is client or server React under `src/frontend/`. Pages in `src/app/` only
 | `decisions/editor/workflow-bar.tsx`, `context-rail.tsx` | Draft → Preview → Saved with one action; Brief · Evidence · Updates beside the chat (side by side under the results in the saved view) |
 | `decisions/editor/preview-panel.tsx`, `saved-run-panel.tsx`, `results-summary.tsx` | Full-width results cards with per-option summary tiles |
 | `decisions/editor/editor-dialogs.tsx` | Attach evidence, Add sources, Open draft, Assumption review |
+| `decisions/editor/evidence-origin.tsx` | Links to the original of web evidence; run timestamps |
 | `decisions/editor/team-outcome-panel.tsx`, `review-suggestions.tsx` | Optional team choice and outcome review; suggested assumptions from the demo’s sample estimate |
 | `decisions/simulate-conversation.tsx` | The chat panel: header with Instant/Thinking, message list, composer |
 | `decisions/chat/use-chat-session.ts` | Turns, streaming reply, question card, retry/stop, mode switch and prefill |
 | `decisions/chat/message-list.tsx`, `composer.tsx`, `next-step-card.tsx` | Rendering of the conversation, the message box and the next-step card |
+| `decisions/chat-questions.tsx` | The question card (clarification, details or data request) |
+| `decisions/simulate-chat-client.ts` | Builds the outgoing message (`chatSubmissionMessage`) and model history (`chatHistoryFromTurns`), streams the reply (`requestChat`) |
+| `decisions/simulate-dialog.tsx`, `assumption-fields.tsx`, `forecast-basis.tsx` | The shared modal; low/likely/high/chance inputs; the supporting-records view behind each value |
+| `decisions/report-sharing.tsx` | Report links, deliveries and exports for a saved run |
 | `decisions/simulation-chart.tsx` | Vega-Lite chart and the result table with per-value explanations |
 | `sources/*`, `evidence/*`, `workspaces/*` | Sources page and dialogs, evidence import, settings, sign-in, guided demo |
 
@@ -193,7 +204,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | `connections` | `provider`, `owner_id` (null = shared), `external_id`, `label` | One credential per workspace/provider/owner (`connections_identity`) |
 | | `secret_ciphertext` | AES-GCM encrypted token. Decrypted only by `connectionSecret()` |
 | | `configuration`, `expires_at` | Provider settings (JSON host, Postgres view); OAuth expiry for refresh |
-| `pending_actions` | `token_hash`, `kind`, `payload`, `expires_at` | 15-minute single-use tokens: OAuth state, import previews, background-estimate consent |
+| `pending_actions` | `token_hash`, `kind`, `payload`, `expires_at` | 15-minute single-use tokens: OAuth state, import previews, background-estimate consent (API only since Phase 6) |
 
 ### Decisions, evidence and runs
 
@@ -252,7 +263,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 ## 7. Data flows
 
 ### Send a chat message
-1. **Browser.** `useChatSession` (`frontend/decisions/chat/`) combines the typed text, the question-card answers and an optional "analyze" instruction. It creates a new `clientRequestId`. `DecisionEditor.chat()` posts the draft, revision, bounded history and selected watch IDs to `/api/workspaces/:id/chat`, asking for NDJSON.
+1. **Browser.** `useChatSession` (`frontend/decisions/chat/`) combines the typed text, the question-card answers and an optional "analyze" instruction (`chatSubmissionMessage()`: one clarification answer is sent as a plain reply; several keep their questions). History comes from `chatHistoryFromTurns()`: each assistant entry ends with the questions its card showed, kept within the 2,000-character cap. It creates a new `clientRequestId`. `DecisionEditor.chat()` posts the draft, revision, bounded history and selected watch IDs to `/api/workspaces/:id/chat`, asking for NDJSON.
 2. **Route.** Checks origin, identity and membership, reads the body with a limit, and validates it with `chatTurnRequest`.
 3. **`simulateChat`:**
    - `chatSources()` loads only allowed, reviewed, non-metadata excerpts (updates that are new or dismissed for this decision are excluded; sources followed through a collection count).
@@ -262,7 +273,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
    - The provider call streams progress and partial reply text.
    - The output is validated against the schema, citations and provenance. One repair or one public research continuation is allowed.
    - `settleRequest()` records usage.
-4. **Browser.** It accepts the turn only if the draft revision still matches. It applies the draft patch and shows the reply, sources and next step. Nothing is saved to the database at this point except public research evidence and the usage row.
+4. **Browser.** It accepts the turn only if the draft revision still matches. It applies the draft patch and shows the reply, sources and next step. A new question card loses any field that repeats a question this message answered (`withoutAnsweredQuestions()`). Nothing is saved to the database at this point except public research evidence and the usage row.
 
 ### Preview and save a simulation
 1. **Review assumptions** shows readiness from `simulationGaps()` (`src/shared/simulation-flow.ts`).
@@ -302,7 +313,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 2. `deliver` writes an idempotent `deliveries` row, then posts a link (Slack, Linear, Notion) or creates an unpublished Datawrapper chart from aggregate CSV.
 
 ### Check AI availability
-`useAiStatus()` (browser) → `GET /ai-status` → `aiStatus()`: the resolved account, plus today’s turns from `model_requests` → the status line under the composer and in Settings.
+`aiStatus()` returns the resolved account plus today’s turns from `model_requests`. The composer line loads it in the browser (`useAiStatus()` → `GET /ai-status`, refreshed after each turn); Settings → AI calls it on the server when the page renders.
 
 ## 8. Background work
 
@@ -310,7 +321,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | --- | --- |
 | Scheduled pass: sweep (expired demos, stuck estimates, expired tokens and evidence), due source refreshes, optional triage | `runDueJobs()` in `src/backend/jobs/run-due-jobs.ts`. Run by `npm run jobs:run` (Railway cron service `cookin-jobs`, every 30 minutes) and by the legacy Netlify scheduled function |
 | Manual **Check now** | Inline in the request unless a Netlify worker is configured |
-| Legacy background estimate | Runs after the response (`after()`) unless a Netlify worker is configured. Superseded by chat Thinking: its controls are hidden, and only the demo’s prepared sample review still calls it |
+| Legacy background estimate | Runs after the response (`after()`) unless a Netlify worker is configured. Superseded by chat Thinking: its controls were removed from the UI in Phase 6, and only the demo’s prepared sample review still calls it |
 
 ## 9. Security model
 

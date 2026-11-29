@@ -13,6 +13,7 @@
   --ink: #0d0d0d;
   --ink-2: #4b4a46;
   --ink-3: #85837d;
+  --ink-hover: #2b2b2a; /* primary button hover */
   --hairline: #e6e4df;
   --hairline-strong: #d3d0c8;
   --scrim: rgb(13 13 13 / 40%);
@@ -30,6 +31,7 @@
   /* Status, derived from the data colors */
   --positive: var(--data-1);
   --positive-tint: var(--data-1-tint);
+  --positive-ink: #145d5e; /* text on the positive tint */
   --caution: #9a5214;
   --caution-tint: var(--data-2-tint);
   --negative: var(--data-4);

@@ -5,8 +5,8 @@ import { chatTurnRequest, type ChatTurnRequest } from '../../src/shared/simulate
 import { sampleDecision } from '../../src/shared/packaging-sample';
 import { chatCompletionStream } from '../../src/backend/infrastructure/chat-completion-stream';
 import { ProviderResponseError } from '../../src/backend/infrastructure/source-network';
-import { chatSubmissionMessage, chatTurnsForEvidence, requestChat } from '../../src/frontend/decisions/simulate-chat-client';
-import type { ChatQuestions } from '../../src/shared/chat-questions';
+import { chatHistoryFromTurns, chatSubmissionMessage, chatTurnsForEvidence, requestChat } from '../../src/frontend/decisions/simulate-chat-client';
+import { withoutAnsweredQuestions, type ChatQuestions } from '../../src/shared/chat-questions';
 
 function bytes(text: string, width = 3) {
   const content = new TextEncoder().encode(text);
@@ -75,6 +75,37 @@ test('removing a file or turning off analysis also excludes turns that quoted th
   const evidence = [{ id: 'allowed', modelAllowed: true }, { id: 'revoked', modelAllowed: false }];
   assert.deepEqual(chatTurnsForEvidence(turns, evidence).map(turn => turn.user), ['General discussion', 'Allowed file']);
   assert.deepEqual(chatTurnsForEvidence(turns, []).map(turn => turn.user), ['General discussion']);
+});
+
+test('several clarification answers keep their questions, so bare numbers are not ambiguous', () => {
+  const card: ChatQuestions = { kind: 'clarification', title: 'Hong Kong expansion details', description: '', fields: [
+    { id: 'start', label: 'What was the starting MAU in Hong Kong?', hint: '', placeholder: '', multiline: false, choices: [] },
+    { id: 'budget', label: 'Hong Kong budget', hint: '', placeholder: '', multiline: false, choices: [] },
+  ] };
+  assert.equal(chatSubmissionMessage('', card, { start: '500', budget: '4000000' }),
+    'What was the starting MAU in Hong Kong? 500\nHong Kong budget: 4000000');
+  assert.equal(chatSubmissionMessage('', card, { start: '500', budget: ' ' }), '500');
+});
+
+test('a new card never repeats a question the user just answered, including "not sure"', () => {
+  const field = (id: string, label: string) => ({ id, label, hint: '', placeholder: '', multiline: false, choices: [] });
+  const card: ChatQuestions = { kind: 'data', title: 'Brazil market data', description: '', draftKey: '[]', fields: [
+    field('size', 'Brazil food delivery market size'), field('cac', 'Expected acquisition cost per user')] };
+  assert.deepEqual(withoutAnsweredQuestions(card, ['Brazil food-delivery market size?'])?.fields.map(item => item.id), ['cac']);
+  assert.equal(withoutAnsweredQuestions(card, ['Brazil food delivery market size', 'Expected acquisition cost per user']), null);
+  assert.equal(withoutAnsweredQuestions(card, ['Target MAU after 6 months']), card);
+  assert.equal(withoutAnsweredQuestions(null, ['Anything']), null);
+});
+
+test('model history keeps the questions a card showed even after a long reply', () => {
+  const history = chatHistoryFromTurns([{ user: 'Should we expand to Brazil?', assistant: 'Context. '.repeat(400), questions: {
+    kind: 'clarification', title: 'Hong Kong', description: '', fields: [
+      { id: 'start', label: 'Starting MAU in Hong Kong', hint: '', placeholder: '', multiline: false, choices: [] },
+      { id: 'budget', label: 'Hong Kong budget', hint: '', placeholder: '', multiline: false, choices: [] }] } },
+  { user: 'Pending turn without a reply' }]);
+  assert.equal(history.length, 2);
+  assert.ok(history[1].text.length <= 2000);
+  assert.match(history[1].text, /Questions shown: Starting MAU in Hong Kong \| Hong Kong budget$/);
 });
 
 test('stream framing preserves multibyte text, split CRLF and a final line without a newline', async () => {
