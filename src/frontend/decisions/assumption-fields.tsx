@@ -2,12 +2,13 @@
 
 import type { Assumption } from '@/shared/decision-schema';
 import { riskExplanation } from '@/shared/forecast-provenance';
+import { resultLabels } from '@/frontend/common/result-copy';
 
 export const assumptionFields = [
   { key: 'low', label: 'Low' },
   { key: 'likely', label: 'Most likely' },
   { key: 'high', label: 'High' },
-  { key: 'risk', label: 'Chance it changes nothing (%)' },
+  { key: 'risk', label: resultLabels.noChange + ' (%)' },
 ] as const;
 
 export function AssumptionFields({ value, onChange, name, metric }: {

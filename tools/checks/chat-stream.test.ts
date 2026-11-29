@@ -7,6 +7,7 @@ import { chatCompletionStream } from '../../src/backend/infrastructure/chat-comp
 import { ProviderResponseError } from '../../src/backend/infrastructure/source-network';
 import { chatHistoryFromTurns, chatSubmissionMessage, chatTurnsForEvidence, requestChat } from '../../src/frontend/decisions/simulate-chat-client';
 import { withoutAnsweredQuestions, type ChatQuestions } from '../../src/shared/chat-questions';
+import { chatSystemPrompt } from '../../src/backend/decisions/simulate-chat-prompt';
 
 function bytes(text: string, width = 3) {
   const content = new TextEncoder().encode(text);
@@ -95,6 +96,13 @@ test('a new card never repeats a question the user just answered, including "not
   assert.equal(withoutAnsweredQuestions(card, ['Brazil food delivery market size', 'Expected acquisition cost per user']), null);
   assert.equal(withoutAnsweredQuestions(card, ['Target MAU after 6 months']), card);
   assert.equal(withoutAnsweredQuestions(null, ['Anything']), null);
+});
+
+test('the prompt keeps a "not sure" answer settled: no assumed default and no repeat request for the same data', () => {
+  // Phase 7 (simulate-chat-33): before/after runs are in README → Deployment and verification.
+  assert.match(chatSystemPrompt, /leave that field unset \(never substitute an assumed default such as a flat monthly trend of 0\)/);
+  assert.match(chatSystemPrompt, /or as a request for the same figure or the same data it asked about/);
+  assert.match(chatSystemPrompt, /"No", "not sure" or "unknown" in answer to a question about whether that data exists counts as declining/);
 });
 
 test('model history keeps the questions a card showed even after a long reply', () => {

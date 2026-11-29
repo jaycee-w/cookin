@@ -103,7 +103,7 @@ export function Demo() {
             <label>Observed monthly revenue (USD)<input type="number" step="any" required value={observed}
               onChange={event => { setObserved(event.target.value); setActual(null); }} /></label>
             <button className="button primary full">Record outcome</button>
-            {actual !== null && <p className="notice" role="status">{metricValue(actual, input.unit)} was {actual >= month.low && actual <= month.high ? 'within' : 'outside'} the likely range (80%) for {observedOption.name}.</p>}
+            {actual !== null && <p className="notice" role="status">{metricValue(actual, input.unit)} was {actual >= month.low && actual <= month.high ? 'within' : 'outside'} the {resultLabels.range.toLowerCase()} for {observedOption.name}.</p>}
           </form>
         </>}
       </aside>

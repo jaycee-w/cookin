@@ -32,7 +32,7 @@ Request company observations, documents, periods and constraints. Cookin’ deve
 
 Review opens partial drafts and displays Not supplied rather than hiding the entry or rendering NaN. Preview remains disabled while blocked. Its footer keeps the preview action visible below long explanations. Ready drafts suppress optional question cards that would distract from preview.
 
-The client prepares the deterministic result without database writes. Viewing the latest preview enables Save. A changed input invalidates the viewed preview; seed remains stable for comparisons. Server save rechecks the current source versions, engine, decision/prior-run ownership and watches, then recomputes the exact result in one idempotent transaction. Existing decisions append runs without overwriting history. The legacy background estimate/confirm/run workflow keeps its backend, but its controls were removed from the UI in Phase 6; only the demo’s prepared sample review still uses it.
+The client prepares the deterministic result without database writes. Viewing the latest preview enables Save. A changed input invalidates the viewed preview; seed remains stable for comparisons. Server save rechecks the current source versions, engine, decision/prior-run ownership and watches, then recomputes the exact result in one idempotent transaction. Existing decisions append runs without overwriting history. `save-preview` is the only way a run is saved: Phase 7 retired the legacy background estimate (`preview-model`, `create-run`, `run-status`), whose last user was the demo’s sample review.
 
 ## Turn endpoint and validation
 

@@ -1,4 +1,5 @@
 import type { Assumption } from '@/shared/decision-schema';
+import { resultLabels } from '@/shared/result-labels';
 
 /**
  * Plain-language names for simulation results and the AI permission, used by
@@ -7,7 +8,7 @@ import type { Assumption } from '@/shared/decision-schema';
  * ("chance of no additional impact"), so prompts and saved records keep their
  * meaning; `plainCopy()` translates it where those messages reach a person.
  */
-export { resultLabels } from '@/shared/result-labels';
+export { resultLabels };
 
 /** The one name for the per-file and per-source AI permission. */
 export const AI_PERMISSION = 'Allow AI to read';
@@ -20,7 +21,7 @@ export function noChangeValue(assumption: Assumption) {
 
 /** Translates model-facing labels in readiness and validation messages into the product's words. */
 export function plainCopy(message: string) {
-  return message.replace(/[Cc]hance of no additional impact/g, match => match[0] === 'C' ? 'Chance it changes nothing' : 'chance it changes nothing');
+  return message.replace(/[Cc]hance of no additional impact/g, match => match[0] === 'C' ? resultLabels.noChange : resultLabels.noChange.toLowerCase());
 }
 
 /** Short figures for summary tiles: $1.02M, 18.5k accounts. Tables keep full precision. */

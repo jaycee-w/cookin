@@ -31,7 +31,7 @@ flowchart LR
 | UI | `src/frontend/` | Design tokens and styles, landing page, conversation, decision editor, sources, evidence, settings |
 | Backend | `src/backend/` | Authorization, persistence, model calls, connectors, source monitoring |
 | Shared | `src/shared/` | Zod schemas, provenance rules, readiness checks, the deterministic engine. Imported by both browser and server |
-| Schema | `netlify/database/migrations/` | Ordered SQL migrations, applied by `tools/local/migrate-database.ts` on every host |
+| Schema | `netlify/database/migrations/` | Ordered SQL migrations, applied by `tools/local/migrate-database.ts` on every host. The folder name is historical; Netlify hosting was removed in Phase 7 |
 | Tools | `tools/` | Local launcher, tests, smoke test, evaluations, operator and release scripts |
 
 ## 2. Pages → features → backend
@@ -71,7 +71,6 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | --- | --- | --- | --- |
 | `save-preview` | member | Recomputes the exact previewed simulation and saves the decision, the run and staged follows (sources, collections, new sources under the host rule) in one transaction; links reviewed updates the run includes (`resulting_run_id`) | `decisions`, `runs`, `watches`, `watch_targets`, `source_set_decisions`, `decision_signals` |
 | `save-decision` | member | Saves a draft without running | `decisions` |
-| `preview-model`, `create-run`, `run-status` | member | Legacy background estimate (own key only) and manual runs. Since Phase 6 no page calls `preview-model`; the demo’s sample review uses `create-run` and `run-status` | `pending_actions`, `runs` |
 | `choice` | member | Records the team’s chosen option | `decision_choices`, `decisions` |
 | `outcome` | member | Records an observed result | `outcomes` |
 | `review-signal` | member | Marks an update reviewed, or attaches it to the draft (**Add as evidence**); headline-only items cannot be attached | `decision_signals`, `decisions` |
@@ -82,7 +81,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `detect-source` | member (not demo) | Paste a link: works out the source type, feed URL, title, coverage and host status. Saves nothing | none |
 | `save-watch` | member (not demo) | Creates or edits a source and its decision and collection links. Host rule: an admin admits a new host; editors use admitted, global or catalog hosts. A locator the workspace already follows is reused | `watches`, `watch_targets`, `source_set_watches`, `workspace_source_hosts` |
 | `follow-watch` | member | Links an existing source to a decision | `watch_targets` |
-| `refresh-watch` | member | **Check now**: refreshes a source (inline unless a Netlify worker is configured) | `watches`, `evidence_versions`, `decision_signals` |
+| `refresh-watch` | member | **Check now**: refreshes a source inline in the request | `watches`, `evidence_versions`, `decision_signals` |
 | `save-source-set`, `follow-source-set` | member (not demo) | Creates or edits a collection or event; a decision follows one | `source_sets`, `source_set_watches`, `source_set_decisions` |
 | `add-catalog-bundle` | member (not demo) | Adds a curated event bundle as an event collection of deduplicated sources | `watches`, `source_sets`, `source_set_watches`, `source_set_decisions` |
 | `save-context` | admin | Saves the company brief and instructions used by chat | `workspace_context` |
@@ -105,16 +104,17 @@ Demo workspaces allow only a small set of these actions, capped at 100 writes pe
 | `workspaces/workspace-actions.ts` | Validates and dispatches every workspace action |
 | `workspaces/demo-sessions.ts` | Anonymous sample workspaces, their cookie and write budget |
 | `workspaces/validation-message.ts` | Turns schema errors into field names a person recognizes (“Option 2 · Low extra effect · …”) |
-| `decisions/decision-records.ts` | Decisions, runs, choices, outcomes, chart presets; legacy background estimate |
+| `decisions/decision-records.ts` | Decisions, runs (read only; `save-preview` writes them), choices, outcomes, chart presets |
 | `decisions/save-preview.ts` | Atomic, idempotent save of an exact preview (decision + run + follows + "Revised after" links) |
 | `decisions/simulate-chat.ts` | One chat turn: sources and company context → model access → admission → provider call → validation → settlement |
 | `decisions/simulate-chat-prompt.ts` | Prompt version, structured-output schema, patch extraction |
 | `decisions/simulate-chat-draft.ts` | Applies validated model patches to the draft |
 | `decisions/forecast-basis.ts` | Provenance: binds citations to stored excerpts, validates numeric support |
 | `decisions/public-research.ts` | Public research fallback (DeepSeek Search/Fetch) and saving what it finds as evidence |
-| `decisions/model-assessment.ts` | Legacy background assumption estimate |
+| `decisions/model-assessment.ts` | `assess()`, the evidence-to-assumptions call used only by the offline `npm run benchmark`; `modelEvidence()` and the private-model allowlist |
 | `decisions/model-connection.ts` | `approvedModel()`: the workspace’s own encrypted model key (BYOK and legacy) |
-| `decisions/saved-reports.ts` | Report view, grants, CSV, deliveries |
+| `decisions/saved-reports.ts` | Report view, grants, deliveries |
+| `decisions/report-export.ts` | The Datawrapper CSV and chart title, worded with `resultLabels` |
 | `models/model-access.ts` | Decides which account serves a request; `aiStatus()` |
 | `models/usage-ledger.ts` | Durable admission, caps, reservations and settlement (`model_requests`) |
 | `models/model-tariff.ts` | Provider prices; cost estimates and reservations |
@@ -136,7 +136,6 @@ Demo workspaces allow only a small set of these actions, capped at 100 writes pe
 | `infrastructure/encryption.ts` | AES-256-GCM with a scope-bound AAD |
 | `infrastructure/source-network.ts` | Global host allowlist plus workspace-admitted hosts, public-address pinning, bounded (optionally partial) fetch, re-validated redirects |
 | `infrastructure/chat-completion-stream.ts` | Parses the provider’s SSE stream; emits public reply text only |
-| `infrastructure/job-dispatch.ts`, `signed-jobs.ts` | Background job dispatch: a Netlify worker when configured; otherwise a source check runs inline and a legacy estimate runs after the response |
 | `infrastructure/bounded-body.ts` | Byte-limited request body reader |
 | `infrastructure/http-error.ts` | `CookinError`: an error with an HTTP status and a message safe to show |
 
@@ -148,7 +147,7 @@ All UI is client or server React under `src/frontend/`. Pages in `src/app/` only
 | --- | --- |
 | `common/styles/*.css` | `tokens.css` (colors, type, 8 px spacing, three radii, one shadow, motion), `base.css`, `forms.css`, and one file per area: `app.css`, `decision.css`, `sources.css`, `marketing.css`. Imported once in `src/app/layout.tsx`, which also loads Instrument Sans and IBM Plex Mono through `next/font` |
 | `common/icons.tsx` | Hand-drawn inline SVG icons (20 px grid, 1.5 px stroke, `currentColor`) |
-| `common/result-copy.ts` | The product’s words for results (“Chance of hitting target”, “Likely range (80%)”, “Chance it changes nothing”) and the one permission name, “Allow AI to read”. `plainCopy()` translates the model-facing term “chance of no additional impact” where it reaches a person; prompts and saved records keep the original term |
+| `common/result-copy.ts` | The product’s words for results (“Chance of hitting target”, “Likely range (80%)”, “Chance it changes nothing”; defined in `src/shared/result-labels.ts` so exports share them) and the one permission name, “Allow AI to read”. `plainCopy()` translates the model-facing term “chance of no additional impact” where it reaches a person; prompts and saved records keep the original term |
 | `common/brand.tsx`, `scroll-edge.tsx` | Wordmark, public navigation and footer |
 | `common/use-ai-status.ts` | Loads `/ai-status` in the browser and words the line under the composer |
 | `common/workspace-client.ts` | `requestJSON`, `workspaceRequest` and `useTask` for posting workspace actions |
@@ -159,12 +158,12 @@ All UI is client or server React under `src/frontend/`. Pages in `src/app/` only
 | `decisions/decision-editor.tsx` | Composition root of the decision page: wires chat, preview, save, Review impact and the panels |
 | `decisions/editor/use-decision-draft.ts` | Working draft, revision counter, staged follows, imported evidence, per-item AI permissions, `validated()` |
 | `decisions/editor/use-simulation-preview.ts` | Unsaved preview, its seed and request ID; a preview is current only while the draft object is unchanged |
-| `decisions/editor/use-saved-runs.ts` | Saved runs, the shown and compared run, the prior run, legacy estimate polling |
+| `decisions/editor/use-saved-runs.ts` | Saved runs, the shown and compared run, the prior run a revision builds on |
 | `decisions/editor/workflow-bar.tsx`, `context-rail.tsx` | Draft → Preview → Saved with one action; Brief · Evidence · Updates beside the chat (side by side under the results in the saved view) |
 | `decisions/editor/preview-panel.tsx`, `saved-run-panel.tsx`, `results-summary.tsx` | Full-width results cards with per-option summary tiles |
 | `decisions/editor/editor-dialogs.tsx` | Attach evidence, Add sources, Open draft, Assumption review |
 | `decisions/editor/evidence-origin.tsx` | Links to the original of web evidence; run timestamps |
-| `decisions/editor/team-outcome-panel.tsx`, `review-suggestions.tsx` | Optional team choice and outcome review; suggested assumptions from the demo’s sample estimate |
+| `decisions/editor/team-outcome-panel.tsx`, `review-suggestions.tsx` | Optional team choice and outcome review; the demo’s prepared suggestion after **Review impact**, loaded into the draft with `withSuggestedAssumptions()` |
 | `decisions/simulate-conversation.tsx` | The chat panel: header with Instant/Thinking, message list, composer |
 | `decisions/chat/use-chat-session.ts` | Turns, streaming reply, question card, retry/stop, mode switch and prefill |
 | `decisions/chat/message-list.tsx`, `composer.tsx`, `next-step-card.tsx` | Rendering of the conversation, the message box and the next-step card |
@@ -194,7 +193,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | --- | --- | --- |
 | `workspaces` | `id`, `name`, `owner_id` | The tenant; every other workspace table references it |
 | | `model_provider`, `model_name` | BYOK provider and model, set by `model-settings`; read by `approvedModel()` |
-| | `private_model_approved` | Legacy background estimates may include internal evidence (Groq only) |
+| | `private_model_approved` | Stored by Model settings (Groq only). Since Phase 7 no model call reads it: it governed the retired background estimate, and chat uses per-item **Allow AI to read** |
 | | `datawrapper_approved` | Editors may create Datawrapper chart drafts (`deliver`) |
 | `workspace_members` | `workspace_id`, `email`, `role` (admin/editor) | Membership keyed by lowercase email, so invites work before sign-up. `getWorkspace()` joins on it |
 | `workspace_ai_access` | `status` (default/enabled/suspended) | Operator-owned AI approval or suspension (`ops:ai`) |
@@ -204,7 +203,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | `connections` | `provider`, `owner_id` (null = shared), `external_id`, `label` | One credential per workspace/provider/owner (`connections_identity`) |
 | | `secret_ciphertext` | AES-GCM encrypted token. Decrypted only by `connectionSecret()` |
 | | `configuration`, `expires_at` | Provider settings (JSON host, Postgres view); OAuth expiry for refresh |
-| `pending_actions` | `token_hash`, `kind`, `payload`, `expires_at` | 15-minute single-use tokens: OAuth state, import previews, background-estimate consent (API only since Phase 6) |
+| `pending_actions` | `token_hash`, `kind`, `payload`, `expires_at` | 15-minute single-use tokens: OAuth state, import previews. Older rows of kind `model-preview` (the retired background estimate) expire in the sweep |
 
 ### Decisions, evidence and runs
 
@@ -217,8 +216,9 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | | `item` (JSON `EvidenceInput`) | Title, origin, `kind` (internal/market), `coverage` (rows/excerpt/transcript/metadata), `modelAllowed`, `publishedAt`, excerpts with locators |
 | | `watch_id`, `expires_at` | Source watch that produced it; expiry (YouTube metadata after 7 days) |
 | `runs` | `input`, `evidence` (snapshots), `seed`, `engine_version`, `result` | A saved simulation, reproducible from its own inputs |
-| | `request_id`, `preview_request_hash` | Idempotency for manual runs and exact-preview saves |
-| | `prior_run_id`, `assessment`, `provider`, `model`, `prompt_version`, `usage`, `status`, `error` | Revision chain and legacy background-estimate metadata |
+| | `request_id`, `preview_request_hash` | Idempotency for exact-preview saves |
+| | `prior_run_id`, `status` | Revision chain. New runs are always `complete` |
+| | `assessment`, `provider`, `model`, `prompt_version`, `usage`, `error` | Historical only: written by the background estimate retired in Phase 7. Rows with status `queued`, `estimating`, `review` or `failed` stay readable but are never shown as results |
 | `decision_choices` | `run_id`, `option_id`, `rationale`, `review_on`, `request_id` | Team choice history |
 | `outcomes` | `run_id`, `option_id`, `observed_value`, `observed_on`, `horizon_on`, `evidence_id`, `notes` | What actually happened, with supporting evidence |
 | `report_access` | `run_id`, `email`, `granted_by`, `revoked_at` | Per-run report grants |
@@ -302,7 +302,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 ### Review impact → save ("Revised after")
 1. **Review impact** on an update posts `review-impact`. In one transaction: evidence `modelAllowed = true`, signal `attached`, evidence added to `decisions.draft.evidenceIds`. Headline-only items are refused.
 2. The browser restarts the draft from the latest saved run, with that run’s seed, and pre-fills a Thinking message. From the Sources page it navigates to `/decisions/:id?review=<evidence>`, which does the same.
-3. The user sends the message. Chat reads the update, because it is reviewed and allowed, together with the company context, and proposes assumption changes.
+3. The user sends the message. Chat reads the update, because it is reviewed and allowed, together with the company context, and proposes assumption changes. **In the demo** (no model chat) the browser shows a prepared suggestion instead (`sampleAssessment()` in `src/shared/packaging-sample.ts`); **Load suggestions into draft** applies it.
 4. **Preview simulation** runs in the browser. **Save simulation** posts `save-preview`, which recomputes, appends a run and sets `decision_signals.resulting_run_id` for reviewed updates the run includes.
 5. The saved-run view lists those updates as **Revised after**.
 
@@ -310,7 +310,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 
 ### Share or export a saved run
 1. `grant` writes `report_access`. The report page rechecks the grant on every load.
-2. `deliver` writes an idempotent `deliveries` row, then posts a link (Slack, Linear, Notion) or creates an unpublished Datawrapper chart from aggregate CSV.
+2. `deliver` writes an idempotent `deliveries` row, then posts a link (Slack, Linear, Notion) or creates an unpublished Datawrapper chart from aggregate CSV (`report-export.ts`: column and title say “Chance of hitting target”).
 
 ### Check AI availability
 `aiStatus()` returns the resolved account plus today’s turns from `model_requests`. The composer line loads it in the browser (`useAiStatus()` → `GET /ai-status`, refreshed after each turn); Settings → AI calls it on the server when the page renders.
@@ -319,9 +319,10 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 
 | Job | Today |
 | --- | --- |
-| Scheduled pass: sweep (expired demos, stuck estimates, expired tokens and evidence), due source refreshes, optional triage | `runDueJobs()` in `src/backend/jobs/run-due-jobs.ts`. Run by `npm run jobs:run` (Railway cron service `cookin-jobs`, every 30 minutes) and by the legacy Netlify scheduled function |
-| Manual **Check now** | Inline in the request unless a Netlify worker is configured |
-| Legacy background estimate | Runs after the response (`after()`) unless a Netlify worker is configured. Superseded by chat Thinking: its controls were removed from the UI in Phase 6, and only the demo’s prepared sample review still calls it |
+| Scheduled pass: sweep (expired demos, expired tokens and evidence), due source refreshes, optional triage | `runDueJobs()` in `src/backend/jobs/run-due-jobs.ts`, run by `npm run jobs:run` (Railway cron service `cookin-jobs`, every 30 minutes) |
+| Manual **Check now** | Inline in the request (`refresh-watch`) |
+
+Phase 7 removed the Netlify workers and scheduled function and retired the background estimate, so there is no other background work.
 
 ## 9. Security model
 

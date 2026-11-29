@@ -59,7 +59,7 @@ A turn keeps the account it was admitted with. If that account fails, Cookin nev
 - If any call’s usage is unknown (a dropped stream, a timeout or Stop), the full reservation is kept and the status is `usage_unknown`.
 - A lease that expires (a crashed process) is settled the same way by the next admission.
 
-**Transport.** `src/backend/models/model-transport.ts` is the only module that knows provider URLs and how the key is attached. Chat, public research, optional source triage and the legacy background assessment all use it.
+**Transport.** `src/backend/models/model-transport.ts` is the only module that knows provider URLs and how the key is attached. Chat, public research, optional source triage and the offline assumption benchmark (`npm run benchmark`, `assess()` in `model-assessment.ts`) all use it.
 
 ## Data model
 
@@ -103,7 +103,7 @@ The DeepSeek account is prepaid. Funding it with a small dedicated balance is th
 ## Boundaries and deferred work
 
 - **Where the key lives.** The key is in the web service’s environment. The original proposal put it in a separate credential broker (a Cloudflare Worker plus a Durable Object). That design remains the upgrade path if a pilot handles real confidential data; the transport module is its seam.
-- **Background assessments** (the legacy estimate path) use only a workspace’s own key. They never consume the managed account.
+- **No background model calls for forecasts.** The legacy background estimate was retired in Phase 7; forecasts are developed in chat. Optional source triage (off) is the only job-side model call, metered as `source-triage`.
 - **Request metadata only.** A lost response cannot be replayed. The user’s inputs stay in the tab, and an explicit new send starts a new turn.
 - **Estimates are not invoices.** Spend figures come from Cookin’s tariff estimate. Provider invoices remain the accounting reference.
 - **Fictional or approved public data only.** Processing real company confidential data needs its own review of provider data-handling terms.

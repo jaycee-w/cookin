@@ -124,7 +124,7 @@ Re-running a check, or overlapping runs, creates no duplicate evidence or signal
 
 | Action | Effect, in one transaction |
 | --- | --- |
-| `review-impact` | Sets the evidence’s `modelAllowed` (not in demo), marks the signal `attached` and adds the evidence to the decision’s saved draft. Refused for headline-only items. The browser then restarts the draft from the latest saved run with the same seed and pre-fills a Thinking message, which the user sends |
+| `review-impact` | Sets the evidence’s `modelAllowed` (not in demo), marks the signal `attached` and adds the evidence to the decision’s saved draft. Refused for headline-only items. The browser then restarts the draft from the latest saved run with the same seed and pre-fills a Thinking message, which the user sends. The demo has no model chat: it shows a prepared suggestion (`sampleAssessment()`) to load into the draft. Either way the revised run is saved through `save-preview`, which records **Revised after** |
 | `review-signal` (`attached`) | **Add as evidence**: attaches without changing AI permission and without opening chat |
 | `dismiss-update` | Marks the signal `dismissed`. Nothing else changes. A dismissed update never reaches that decision’s chat, as an attachment or through its source |
 
@@ -168,7 +168,7 @@ Off by default; no labeled evaluation has been run.
 ## Jobs and operations
 
 `npm run jobs:run` (`tools/jobs/run-jobs.ts` → `src/backend/jobs/run-due-jobs.ts`) performs one pass, then exits:
-1. The sweep: expired demo workspaces, stuck background estimates, expired single-use tokens, and expired evidence that no outcome cites.
+1. The sweep: expired demo workspaces, expired single-use tokens, and expired evidence that no outcome cites.
 2. Every due source, three at a time (one at a time when `COOKIN_LOCAL_DEV=1`, because PGlite serves a single session).
 3. Optional triage.
 
@@ -179,14 +179,9 @@ It prints a JSON summary.
 COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres npm run jobs:run
 ```
 
-**Where scheduled jobs run:**
-- **Railway:** the cron service `cookin-jobs` (same source, database and encryption variables by reference), start command `npm run jobs:run`, schedule `*/30 * * * *`. Created November 27; settings and run evidence are in the README.
-- **Netlify:** the legacy scheduled function `netlify/functions/schedule-watches.ts` calls the same `runDueJobs()`.
+**Where scheduled jobs run:** the Railway cron service `cookin-jobs` (same source, database and encryption variables by reference), start command `npm run jobs:run`, schedule `*/30 * * * *`. Created November 27; settings and run evidence are in the README.
 
-**Manual dispatch** (`src/backend/infrastructure/job-dispatch.ts`):
-- A Netlify worker (`AWL_API_KEY` or `COOKIN_JOB_ORIGIN`) still queues jobs.
-- Without one, a manual source check runs inline in the request.
-- A legacy estimate runs after the response (`after()`), and the sweep fails any estimate stuck for 10 minutes.
+**Check now** (`refresh-watch`) runs the same `refreshWatch()` inline in the request, bounded by the source fetch timeouts. Phase 7 removed the legacy Netlify workers and their `AWL_API_KEY` / `COOKIN_JOB_ORIGIN` variables.
 
 ## Configuration
 
@@ -195,7 +190,6 @@ COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres n
 | `COOKIN_SOURCE_HOSTS` | Extra globally allowed hosts (comma-separated). Workspace admission usually makes this unnecessary |
 | `COOKIN_POSTGRES_HOSTS` | Allowed hosts for read-only PostgreSQL views |
 | `COOKIN_SOURCE_TRIAGE`, `COOKIN_SOURCE_TRIAGE_DAILY` | Optional AI triage and its daily call cap |
-| `COOKIN_JOB_ORIGIN`, `AWL_API_KEY` | Legacy Netlify workers; leave unset on Railway |
 
 ## Pilot measures (after the course)
 

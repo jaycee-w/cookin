@@ -1,11 +1,12 @@
 import type { core } from 'zod';
+import { resultLabels } from '../../shared/result-labels';
 
 // Field names a person recognizes, keyed by the last meaningful schema key.
 const labels: Record<string, string> = {
   question: 'Decision question', topic: 'Topic', metric: 'Comparison metric', unit: 'Metric unit',
   baseline: 'Current baseline', monthlyTrend: 'Monthly change without a new decision', target: 'Target', horizon: 'Months to compare',
   direction: 'Better result', options: 'Options', name: 'Option name', description: 'Description',
-  low: 'Low extra effect', likely: 'Most likely extra effect', high: 'High extra effect', risk: 'Chance it changes nothing',
+  low: 'Low extra effect', likely: 'Most likely extra effect', high: 'High extra effect', risk: resultLabels.noChange,
   evidenceIds: 'Evidence', title: 'Title', origin: 'Origin', excerpts: 'Excerpts', text: 'Excerpt text', locator: 'Link',
   topics: 'Topics', cadence: 'Check frequency', email: 'Email', companyBrief: 'Company brief', instructions: 'Standing instructions',
   value: 'Observed value', date: 'Observation date', rationale: 'Rationale', url: 'Link', key: 'API key or token', label: 'Connection label',

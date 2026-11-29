@@ -29,7 +29,7 @@ Source-supported final metric boundaries are stored as findings, not as incremen
 
 ## Simulation and explanations
 
-`src/shared/simulation.ts` remains the same seeded engine: 1,500 draws per option, triangular incremental effects, a no-additional-impact branch and a linear ramp to the horizon. The baseline is a fixed additive monthly path. The chart shows medians and the 10th–90th percentiles; hit rates are conditional on assumptions. It does not model baseline uncertainty, arbitrary setup-delay dynamics or learned/calibrated probabilities.
+`src/shared/simulation.ts` remains the same seeded engine: 1,500 draws per option, triangular incremental effects, a no-additional-impact branch and a linear ramp to the horizon. The baseline is a fixed additive monthly path. The chart shows medians and the 10th–90th percentiles; chances of hitting the target are conditional on assumptions. It does not model baseline uncertainty, arbitrary setup-delay dynamics or learned/calibrated probabilities.
 
 Every result-table value opens the baseline path, effect range, risk branch, calculation and supporting records. Findings distinguish observations from inferences. Chart and table use the same input. The UI explains which option and metric a risk refers to: a 20% chance of no additional effect keeps the status-quo path in those draws; it does not set the total metric to zero. Target-hit probability is a separate calculated result.
 

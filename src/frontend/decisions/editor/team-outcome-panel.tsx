@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Choice, Decision, Outcome, Run } from '@/backend/decisions/decision-records';
 import type { Evidence } from '@/shared/decision-schema';
 import { metricValue } from '@/shared/simulation';
+import { resultLabels } from '@/frontend/common/result-copy';
 import { evidenceOrigin, runDate } from './evidence-origin';
 
 /** Optional: record the team's choice for a saved run, then compare what happened with its range. */
@@ -61,7 +62,7 @@ export function TeamOutcomePanel({ decision, run, runs, choices, outcomes, evide
           return <div className="evidence-box" key={outcome.id}>
             <p><strong>{settled ? metricValue(outcome.observed_value, settled.input.unit) : outcome.observed_value}</strong> · {outcome.observed_on}</p>
             <p className="caption">{interim ? 'Interim observation. Forecast horizon: ' + outcome.horizon_on
-              : !matchesHorizon ? 'Follow-up observation after the forecast month.' : range ? (outcome.observed_value >= range.low && outcome.observed_value <= range.high ? 'Within' : 'Outside') + ' the saved likely range (80%) for ' + option?.name
+              : !matchesHorizon ? 'Follow-up observation after the forecast month.' : range ? (outcome.observed_value >= range.low && outcome.observed_value <= range.high ? 'Within' : 'Outside') + ' the saved ' + resultLabels.range.toLowerCase() + ' for ' + option?.name
               : 'Observed outcome'}</p>
             {outcome.notes && <p>{outcome.notes}</p>}
             {support && <details><summary>Supporting evidence</summary><p>{support.title}</p>{evidenceOrigin(support)}</details>}

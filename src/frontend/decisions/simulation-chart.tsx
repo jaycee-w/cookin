@@ -123,7 +123,7 @@ export function ResultTable({ input, result, evidence = [], restrictedSources = 
         <th scope="row">{option.name}</th>
         <td>{explain(option.id, metricValue(end.median, input.unit), 'median')}</td>
         <td>{explain(option.id, metricValue(end.low, input.unit) + ' – ' + metricValue(end.high, input.unit), 'likely range')}</td>
-        <td>{explain(option.id, Math.round(option.targetHit * 100) + '%', 'chance of hitting target')}</td>
+        <td>{explain(option.id, Math.round(option.targetHit * 100) + '%', resultLabels.targetHit.toLowerCase())}</td>
       </tr>;
     })}</tbody>
   </table></div>

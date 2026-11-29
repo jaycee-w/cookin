@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { workspaceRequest, useTask } from '@/frontend/common/workspace-client';
 import { Data, Event, LinkIcon, News, Podcast, Social, Video } from '@/frontend/common/icons';
+import { AI_PERMISSION } from '@/frontend/common/result-copy';
 import type { DetectedSource } from '@/backend/sources/source-detect';
 import { catalogBundles, catalogSources, type CatalogBundle, type CatalogSource } from '@/shared/source-catalog';
 import { coverageLabels, type SourceCoverage } from '@/shared/source-health';
@@ -145,7 +146,7 @@ export function AddSource({ workspace, admin, connections, decisions = [], sets 
   const cadenceAndAi = <>
     <label>Check for updates<select name="cadence" defaultValue={editing?.cadence ?? 'daily'}><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
     <label className="checkbox"><input type="checkbox" name="analysis" defaultChecked={editing?.analysis_allowed ?? false} />
-      <span>Allow AI to read updates from this source<br /><small className="muted">Updates still need your review before they reach a chat or a forecast.</small></span></label>
+      <span>{AI_PERMISSION} updates from this source<br /><small className="muted">Updates still need your review before they reach a chat or a forecast.</small></span></label>
   </>;
 
   if (bundle) return <form className="stack" onSubmit={event => { event.preventDefault(); submitBundle(new FormData(event.currentTarget)); }}>

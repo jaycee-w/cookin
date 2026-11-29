@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { workspaceRequest, useTask } from '@/frontend/common/workspace-client';
 import { aiStatusLine } from '@/frontend/common/use-ai-status';
+import { AI_PERMISSION, resultLabels } from '@/frontend/common/result-copy';
 import type { ChartPreset } from '@/shared/decision-schema';
 import { modelCatalog, type ModelProvider } from '@/shared/model-catalog';
 import type { Workspace } from '@/backend/workspaces/workspace-access';
@@ -69,7 +70,7 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
         <div className="meter" role="meter" aria-label="AI replies left today" aria-valuemin={0} aria-valuemax={aiStatus.limit} aria-valuenow={aiStatus.remaining}>
           <span style={{ width: Math.round((aiStatus.remaining / aiStatus.limit) * 100) + '%' }} /></div>
       </div> : <p>{aiStatusLine(aiStatus) ?? 'Checking AI availability…'}</p>}
-      <p className="caption">Cookin pays for and limits model usage for team workspaces. Each file’s “Allow AI to read” setting still decides what the AI sees.</p>
+      <p className="caption">Cookin pays for and limits model usage for team workspaces. Each file’s “{AI_PERMISSION}” setting still decides what the AI sees.</p>
       {admin && <details open={ownKey}>
         <summary>Use your own API key (advanced)</summary>
         <div className="stack top-gap">
@@ -172,7 +173,7 @@ export function WorkspaceSettings({ workspace, connections, members, preset, use
         <h2>Default chart</h2>
         <label>Chart title<input value={chart.title} maxLength={120} placeholder="Use the decision metric" onChange={e => setChart({ ...chart, title: e.target.value })} /></label>
         <label>Default view<select value={chart.view} onChange={e => setChart({ ...chart, view: e.target.value as ChartPreset['view'] })}>
-          <option value="trend">Trend and likely range</option><option value="comparison">Chance of hitting target</option></select></label>
+          <option value="trend">Trend and likely range</option><option value="comparison">{resultLabels.targetHit}</option></select></label>
         <div className="swatch-grid">{chart.colors.map((color, i) => <fieldset className="fieldset stack" key={i}>
           <legend>Option {i + 1}</legend>
           <label>Color<input type="color" aria-label={'Color for option ' + (i + 1)} value={color}

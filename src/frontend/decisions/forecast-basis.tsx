@@ -2,7 +2,7 @@ import type { DecisionInput, Evidence } from '@/shared/decision-schema';
 import { basisIssues, forecastLimitIssues, forecastFieldLabel, forecastValues, riskExplanation, type SourceCitation } from '@/shared/forecast-provenance';
 import { metricValue } from '@/shared/simulation';
 import { External } from '@/frontend/common/icons';
-import { plainCopy } from '@/frontend/common/result-copy';
+import { plainCopy, resultLabels } from '@/frontend/common/result-copy';
 
 const kindLabel = { reported: 'Reported in a source', user: 'User-provided input', calculated: 'Calculated', estimated: 'Model estimate' };
 
@@ -68,7 +68,7 @@ export function ForecastBasis({ input, evidence = [], optionId, compact = false,
         {Object.keys(finding.dependencies).length > 0 && <p className="caption">Based on {Object.keys(finding.dependencies).map(field => forecastFieldLabel(input, field)).join(', ')}.</p>}
         <Citations citations={finding.citations} evidence={evidence} />
       </article>)}
-    {!compact && <details className="evidence-box"><summary>What does “chance it changes nothing” mean?</summary>
+    {!compact && <details className="evidence-box"><summary>What does “{resultLabels.noChange.toLowerCase()}” mean?</summary>
       {input.options.filter(option => !optionId || option.id === optionId).map(option => <p key={option.id}>{riskExplanation(option.name, option.assumption, input.metric)}</p>)}
     </details>}
   </details>;
