@@ -12,6 +12,6 @@ export default function config(phase: string): NextConfig {
       if (isServer) config.resolve.alias = { ...config.resolve.alias, canvas: false };
       return config;
     },
-    serverExternalPackages: ['pg', 'jsdom', '@netlify/database', '@netlify/async-workloads'],
+    serverExternalPackages: ['pg', 'jsdom'],
   };
 }

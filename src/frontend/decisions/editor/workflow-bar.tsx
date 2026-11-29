@@ -18,16 +18,13 @@ const stageCopy: Record<Stage, { step: number; title: string; detail: string }> 
 export type WorkflowAction = { label: string; onClick: () => void; quiet?: boolean };
 
 /** Draft → Preview → Saved, a one-line status and the single next action. */
-export function WorkflowBar({ stage, started, reviewing, action, busy }: {
+export function WorkflowBar({ stage, started, action, busy }: {
   stage: Stage;
   /** The draft has a question; before that the bar invites the person to start. */
   started: boolean;
-  /** Suggested assumptions from a background estimate are loaded and need review. */
-  reviewing: boolean;
   action?: WorkflowAction; busy: boolean;
 }) {
-  const copy = reviewing ? { step: 0, title: 'Review suggested assumptions', detail: 'Check the background estimate before confirming this version.' }
-    : !started && stage === 'collecting' ? { step: 0, title: 'Describe your decision', detail: 'Start in chat, and add any sources that matter.' }
+  const copy = !started && stage === 'collecting' ? { step: 0, title: 'Describe your decision', detail: 'Start in chat, and add any sources that matter.' }
     : stageCopy[stage];
   return <section className="workflow-bar" aria-label="Simulation workflow">
     <ol className="workflow-steps">{steps.map((label, index) => <li key={label}

@@ -61,7 +61,12 @@ export const sampleOutcomeEvidence = {
   excerpts: [{ locator: 'MRR, month six', text: 'Observed monthly recurring revenue was $1,058,700 at the end of the six-month review period.' }],
 } satisfies EvidenceInput;
 
-export function sampleAssessment(input: DecisionInput, evidence: Evidence[]): Assessment {
+/**
+ * The prepared suggestion the demo shows after "Review impact" on the
+ * fictional Fieldwork update (the demo has no model). It only revises
+ * "Move to Enterprise" and cites the update.
+ */
+export function sampleAssessment(input: DecisionInput, evidence: Pick<Evidence, 'id' | 'sourceKey'>[]): Assessment {
   const signal = evidence.find(item => item.sourceKey === sampleEvidence[2].sourceKey);
   return {
     options: input.options.map(option => {
@@ -74,4 +79,11 @@ export function sampleAssessment(input: DecisionInput, evidence: Evidence[]): As
     }),
     gaps: ['The example ranges are illustrative. The announcement does not quantify upgrade or churn impact.'],
   };
+}
+
+/** The draft with each suggested assumption applied; options without a suggestion keep theirs. */
+export function withSuggestedAssumptions(input: DecisionInput, assessment: Assessment): DecisionInput {
+  return { ...input, options: input.options.map(option => ({
+    ...option, assumption: assessment.options.find(item => item.optionId === option.id)?.assumption ?? option.assumption,
+  })) };
 }

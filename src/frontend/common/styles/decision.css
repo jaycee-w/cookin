@@ -231,8 +231,8 @@
 .disclosure { padding: var(--space-2) var(--space-3); border: 1px solid var(--hairline); border-radius: var(--radius-m); background: var(--surface); }
 .disclosure > summary { cursor: pointer; font-weight: 500; }
 .disclosure > summary small { margin-left: var(--space-1); color: var(--ink-2); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: var(--tracking-mono); font-size: 11px; }
-.sharing { scroll-margin-top: calc(var(--app-nav-height) + 96px); }
-.sharing:focus { outline: none; }
+.sharing, .suggestions { scroll-margin-top: calc(var(--app-nav-height) + 96px); }
+.sharing:focus, .suggestions:focus { outline: none; }
 .payload-preview { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--text-xs)/1.5 var(--font-mono); }
 .preview-list { max-height: 50vh; overflow-y: auto; padding: 2px; }
 .preview-list textarea { margin-top: 6px; min-height: 64px; }

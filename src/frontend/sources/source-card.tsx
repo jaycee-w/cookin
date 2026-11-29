@@ -37,8 +37,8 @@ export function SourceCard({ workspace, source, onEdit }: { workspace: string; s
     {health === 'quiet' && <p className="caption">Checks succeed, but nothing new was published recently.</p>}
     <div className="actions">
       <button type="button" className="button outline small" disabled={busy} onClick={() => void task(async () => {
-        const output = await workspaceRequest<{ immediate: boolean }>(workspace, { action: 'refresh-watch', id: source.id });
-        setNotice(output.immediate ? 'Check finished.' : 'Check queued. Reload in a moment to see the result.');
+        await workspaceRequest(workspace, { action: 'refresh-watch', id: source.id });
+        setNotice('Check finished.');
         router.refresh();
       })}><Refresh size={14} />{busy ? 'Checking…' : 'Check now'}</button>
       {onEdit && !sample && <button type="button" className="plain" onClick={onEdit}>Edit</button>}

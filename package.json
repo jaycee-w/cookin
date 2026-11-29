@@ -23,9 +23,8 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@netlify/async-workloads": "latest",
-    "@netlify/database": "latest",
     "@mozilla/readability": "^0.6.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "better-auth": "latest",
     "exceljs": "^4.4.0",
     "fast-xml-parser": "latest",
@@ -40,12 +39,13 @@
     "react-dom": "latest",
     "tesseract.js": "^7.0.0",
     "tesseract.js-core": "^7.0.0",
-    "@tesseract.js-data/eng": "^1.0.0",
     "vega": "^6.2.0",
     "vega-lite": "^6.4.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "latest",
+    "@electric-sql/pglite-socket": "latest",
     "@types/jsdom": "^21.1.7",
     "@types/node": "^24.0.0",
     "@types/papaparse": "^5.3.16",
@@ -53,8 +53,6 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tsx": "^4.20.0",
-    "typescript": "~5.9.3",
-    "@electric-sql/pglite": "latest",
-    "@electric-sql/pglite-socket": "latest"
+    "typescript": "~5.9.3"
   }
 }

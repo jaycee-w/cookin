@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decisionInput } from '../../src/shared/decision-schema';
-import { sampleDecision, sampleSeed } from '../../src/shared/packaging-sample';
+import { sampleAssessment, sampleDecision, sampleEvidence, sampleSeed, withSuggestedAssumptions } from '../../src/shared/packaging-sample';
 import { DRAW_COUNT, drawEffects, horizonDate, simulate } from '../../src/shared/simulation';
+import { resultLabels } from '../../src/shared/result-labels';
+import { CHART_TITLE, chartCsv } from '../../src/backend/decisions/report-export';
 
 test('a saved seed reproduces the exact comparison and 1,500 draws', () => {
   const original = simulate(sampleDecision, sampleSeed);
@@ -54,4 +56,26 @@ test('the landing hero draws are the same scenarios the engine summarizes', () =
     const statusQuo = sampleDecision.baseline + sampleDecision.monthlyTrend * sampleDecision.horizon;
     assert.equal(statusQuo + sorted[Math.floor((DRAW_COUNT - 1) * 0.5)], median);
   }
+});
+
+test('the demo suggestion revises only the option it cites, and only with the Fieldwork update', () => {
+  const update = { id: '7a1f4a3e-0c55-4c43-9a43-1f0f6a3c2b10', sourceKey: sampleEvidence[2].sourceKey };
+  const suggestion = sampleAssessment(sampleDecision, [{ id: 'f3d7e1c2-5b6a-4d8e-9f01-2a3b4c5d6e7f', sourceKey: 'sample-adoption' }, update]);
+  assert.deepEqual(suggestion.options.map(option => option.citations), [[], [update.id], []]);
+  const revised = withSuggestedAssumptions(sampleDecision, suggestion);
+  assert.deepEqual(revised.options[1].assumption, suggestion.options[1].assumption);
+  assert.deepEqual([revised.options[0], revised.options[2]], [sampleDecision.options[0], sampleDecision.options[2]]);
+  assert.ok(decisionInput.safeParse(revised).success);
+  // Without the update there is nothing to suggest, so loading changes nothing.
+  assert.deepEqual(withSuggestedAssumptions(sampleDecision, sampleAssessment(sampleDecision, [])), sampleDecision);
+});
+
+test('exports name the result like the product does and defuse spreadsheet formulas', () => {
+  const result = simulate(sampleDecision, sampleSeed);
+  result.options[0].name = '=HYPERLINK("x")';
+  const [header, ...lines] = chartCsv({ result }).split('\n');
+  assert.equal(header, 'Option,' + resultLabels.targetHit + ' (%)');
+  assert.equal(CHART_TITLE, 'Cookin’ · Simulated chance of hitting target (%)');
+  assert.equal(lines[0], '"\'=HYPERLINK(""x"")",0');
+  assert.equal(lines[1], '"Move to Enterprise",' + Math.round(result.options[1].targetHit * 1000) / 10);
 });

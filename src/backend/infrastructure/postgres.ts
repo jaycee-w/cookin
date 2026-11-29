@@ -1,16 +1,15 @@
-import { getConnectionString } from '@netlify/database';
 import pg, { type PoolClient, type QueryResultRow } from 'pg';
 
 let pool: pg.Pool | undefined;
 
+/** Every host (Railway, the local launcher, tests) supplies DATABASE_URL. */
 export function databaseConfigured() {
-  if (process.env.DATABASE_URL) return true;
-  try { return Boolean(getConnectionString()); } catch { return false; }
+  return Boolean(process.env.DATABASE_URL);
 }
 
 export function database() {
   pool ??= new pg.Pool({
-    connectionString: process.env.DATABASE_URL || getConnectionString(),
+    connectionString: process.env.DATABASE_URL,
     max: process.env.COOKIN_LOCAL_DEV === '1' ? 4 : 3,
     connectionTimeoutMillis: 5000,
     statement_timeout: 8000,

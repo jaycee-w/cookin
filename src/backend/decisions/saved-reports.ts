@@ -3,6 +3,7 @@ import { CookinError, appOrigin, type Identity, type Workspace } from '../worksp
 import { connectionSecret } from '../integrations/provider-connections';
 import { first, rows } from '../infrastructure/postgres';
 import { getRun, type Run } from './decision-records';
+import { CHART_TITLE, chartCsv } from './report-export';
 import { deliverIntegration, integrationConnection } from '../integrations/team-connectors';
 import { providerFetch } from '../infrastructure/source-network';
 
@@ -40,17 +41,6 @@ export function findReport(runId: string, email: string) {
   );
 }
 
-function csvCell(value: string) {
-  const plain = /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
-  return '"' + plain.replace(/"/g, '""') + '"';
-}
-
-export function chartCsv(run: Run) {
-  const table = ['Option,Target hit rate'];
-  for (const option of run.result?.options ?? []) table.push(csvCell(option.name) + ',' + (Math.round(option.targetHit * 1000) / 10));
-  return table.join('\n');
-}
-
 type Delivery = { id: string; status: string; receipt: { url?: string; id?: string; error?: string } | null };
 
 export async function deliver(args: {
@@ -77,7 +67,7 @@ export async function deliver(args: {
       const headers = { Authorization: 'Bearer ' + connectionSecret(connection).token };
       const created = await providerFetch<{ id: string }>('https://api.datawrapper.de/v3/charts', {
         method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: 'Cookin’ · Simulated target hit rate (%)', type: 'd3-bars' }),
+        body: JSON.stringify({ title: CHART_TITLE, type: 'd3-bars' }),
       });
       if (!/^[A-Za-z0-9_-]+$/.test(created.id)) throw new Error('Datawrapper returned an invalid draft identifier.');
       receipt = { id: created.id, url: 'https://app.datawrapper.de/chart/' + created.id + '/visualize' };

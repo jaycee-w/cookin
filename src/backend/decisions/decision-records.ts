@@ -1,17 +1,18 @@
-import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { decisionInput, defaultChart, type Assessment, type ChartPreset, type DecisionInput, type Evidence } from '../../shared/decision-schema';
+import { defaultChart, type Assessment, type ChartPreset, type DecisionInput, type Evidence } from '../../shared/decision-schema';
 import type { StoredModelProvider } from '../../shared/model-catalog';
-import { sampleAssessment } from '../../shared/packaging-sample';
-import { ENGINE_VERSION, horizonDate, simulate, type Simulation } from '../../shared/simulation';
-import type { Identity, Workspace } from '../workspaces/workspace-access';
+import { horizonDate, type Simulation } from '../../shared/simulation';
 import { CookinError } from '../infrastructure/http-error';
 import { first, rows, transaction } from '../infrastructure/postgres';
 import { listEvidence } from '../evidence/evidence-store';
-import { assess, modelEvidence, modelPromptVersions } from './model-assessment';
-import { approvedModel } from './model-connection';
-import { modelSafeInput, validateForecastBasis } from './forecast-basis';
+import { validateForecastBasis } from './forecast-basis';
 
+/**
+ * A saved simulation version. New runs are always 'complete' (saved through
+ * `save-preview`); 'queued', 'estimating', 'review' and 'failed' (with
+ * `assessment`, `provider`, `model` and `usage`) remain only on historical rows
+ * from the retired background estimate.
+ */
 export type Run = {
   id: string; decision_id: string; workspace_id: string; input: DecisionInput; evidence: Evidence[];
   status: 'queued' | 'estimating' | 'review' | 'complete' | 'failed'; result: Simulation | null;
@@ -67,98 +68,6 @@ export async function saveDecision(workspace: string, author: string, input: Dec
   existing ? [workspace, existing, JSON.stringify(input)] : [workspace, author, JSON.stringify(input), basedOn ?? null]);
   if (!saved) throw new CookinError('Decision not found.', 404);
   return saved;
-}
-
-export async function previewModel(workspace: Workspace, input: DecisionInput, priorId?: string, decisionId?: string) {
-  const model = await approvedModel(workspace);
-  if (!model) throw new CookinError('An admin must connect a model in Settings. You can also enter assumptions manually.');
-  if (input.provenance?.private && !model.privateAllowed) throw new CookinError('This draft needs a workspace-approved private model.');
-  const evidence = modelEvidence(await selectedEvidence(workspace.id, input, decisionId), model.privateAllowed);
-  const prior = priorId ? await getRun(workspace.id, priorId) : null;
-  if (priorId && (!prior || prior.decision_id !== decisionId || prior.status !== 'complete')) throw new CookinError('Select a completed run from this decision.');
-  if (prior?.input.provenance?.private && !model.privateAllowed) throw new CookinError('The previous run requires an approved private model.');
-  const priorEvidence = prior ? modelEvidence(await listEvidence(workspace.id, prior.input.evidenceIds), model.privateAllowed) : [];
-  return {
-    provider: model.provider, model: model.model, privateAllowed: model.privateAllowed, input: modelSafeInput(input, evidence.map(item => item.id)), evidence,
-    priorInput: prior ? modelSafeInput(prior.input, priorEvidence.map(item => item.id)) : null,
-    priorEvidenceTitles: priorEvidence.map(item => item.title),
-  };
-}
-
-export async function createRun(args: {
-  workspace: Workspace; user: Identity; decision: string; input: DecisionInput; request: string;
-  mode: 'estimate' | 'simulate' | 'sample-assessment'; prior?: string; review?: string; reviewedPayload?: string;
-}) {
-  const { workspace, user, decision, input, request, mode, prior, review } = args;
-  if (!await findDecision(workspace.id, decision)) throw new CookinError('Decision not found.', 404);
-  const priorRun = prior ? await getRun(workspace.id, prior) : undefined;
-  if (prior && (!priorRun || priorRun.decision_id !== decision || priorRun.status !== 'complete')) throw new CookinError('Select an earlier completed run from this decision.');
-  if (review && mode === 'simulate') {
-    const run = await getRun(workspace.id, review);
-    if (!run || run.decision_id !== decision) throw new CookinError('Assessment not found.', 404);
-    if (run.status === 'complete') return run;
-    if (run.status !== 'review') throw new CookinError('Wait until the assessment is ready for review.');
-    const replaceAssumptions = (value: DecisionInput) => {
-      const { provenance: _provenance, ...core } = value;
-      return { ...core, options: value.options.map(({ assumption: _assumption, ...option }) => option) };
-    };
-    if (JSON.stringify(replaceAssumptions(decisionInput.parse(run.input))) !==
-        JSON.stringify(replaceAssumptions(input))) throw new CookinError('Use manual assumptions or start a new assessment after changing the draft or evidence.');
-    const overrides = new Map(input.options.map(option => [option.id, option.assumption]));
-    const confirmed = decisionInput.parse({ ...run.input, provenance: input.provenance ?? run.input.provenance, options: run.input.options.map(option => ({
-      ...option, assumption: overrides.get(option.id) ?? option.assumption,
-    })) });
-    validateForecastBasis(confirmed, run.evidence);
-    return await first<Run>("UPDATE runs SET status='complete',input=$3,result=$4,updated_at=now() WHERE workspace_id=$1 AND id=$2 AND status='review' RETURNING *",
-      [workspace.id, run.id, JSON.stringify(confirmed), JSON.stringify(simulate(confirmed, Number(run.seed)))]) ?? await getRun(workspace.id, run.id);
-  }
-  const evidence = await selectedEvidence(workspace.id, input, decision);
-  if (mode === 'simulate') validateForecastBasis(input, evidence);
-  const prepared = mode === 'estimate' ? await previewModel(workspace, input, prior, decision) : null;
-  const fixture = mode === 'sample-assessment' ? sampleAssessment(input, evidence) : null;
-  if (prepared && args.reviewedPayload !== JSON.stringify(prepared)) {
-    throw new CookinError('The draft, evidence, or provider changed. Open a new request preview.');
-  }
-  const seed = priorRun ? Number(priorRun.seed) : randomInt(0, 2 ** 32);
-  const created = await first<Run>(
-    'INSERT INTO runs (workspace_id,decision_id,author_id,request_id,input,evidence,prior_run_id,provider,model,prompt_version,engine_version,seed,status,result,usage,assessment) ' +
-    'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT (decision_id,request_id) DO NOTHING RETURNING *',
-    [workspace.id, decision, user.id, request, JSON.stringify(input), JSON.stringify(evidence), prior ?? null,
-      prepared?.provider ?? null, prepared?.model ?? null, prepared ? modelPromptVersions[prepared.provider] : null, ENGINE_VERSION, seed,
-      mode === 'estimate' ? 'queued' : fixture ? 'review' : 'complete', mode === 'simulate' ? JSON.stringify(simulate(input, seed)) : null,
-      prepared ? JSON.stringify({ privateApproved: prepared.privateAllowed }) : null, fixture ? JSON.stringify(fixture) : null],
-  );
-  return created ?? await first<Run>('SELECT * FROM runs WHERE workspace_id=$1 AND decision_id=$2 AND request_id=$3', [workspace.id, decision, request]);
-}
-
-export async function estimateRun(id: string) {
-  const run = await first<Run>("UPDATE runs SET status='estimating',updated_at=now() WHERE id=$1 AND status='queued' RETURNING *", [id]);
-  if (!run) return;
-  try {
-    const workspace = await first<Workspace>('SELECT * FROM workspaces WHERE id=$1', [run.workspace_id]);
-    const model = workspace && await approvedModel(workspace);
-    if (!model || model.provider !== run.provider || model.model !== run.model) throw new Error('The workspace model changed. Start a new assessment.');
-    const privateAllowed = Boolean(run.usage?.privateApproved);
-    if (privateAllowed && !model.privateAllowed) throw new Error('Private evidence approval was changed. Review the request again.');
-    if (run.input.provenance?.private && !model.privateAllowed) throw new Error('This draft needs an approved private model.');
-    const prior = run.prior_run_id ? await getRun(run.workspace_id, run.prior_run_id) : null;
-    if (prior?.input.provenance?.private && !model.privateAllowed) throw new Error('The prior run needs an approved private model.');
-    const priorEvidence = prior ? modelEvidence(await listEvidence(run.workspace_id, prior.input.evidenceIds), privateAllowed) : [];
-    const selected = modelEvidence(run.evidence, privateAllowed);
-    if (selected.length) {
-      const approved = new Set(modelEvidence(await listEvidence(run.workspace_id, selected.map(item => item.id)), privateAllowed).map(item => item.id));
-      if (selected.some(item => !approved.has(item.id))) throw new Error('Evidence approval changed. Review the model request again.');
-    }
-    const output = await assess({
-      ...model, input: modelSafeInput(run.input, selected.map(item => item.id)), evidence: selected,
-      prior: prior ? { input: modelSafeInput(prior.input, priorEvidence.map(item => item.id)), evidence: prior.evidence.filter(item => priorEvidence.some(source => source.id === item.id)) } : undefined,
-    });
-    await rows("UPDATE runs SET status='review',assessment=$2,model=$3,usage=$4,updated_at=now() WHERE id=$1 AND status='estimating'",
-      [run.id, JSON.stringify(output.result), output.model, JSON.stringify(output.usage)]);
-  } catch (error) {
-    await rows("UPDATE runs SET status='failed',error=$2,updated_at=now() WHERE id=$1 AND status='estimating'",
-      [run.id, error instanceof Error ? error.message.slice(0, 240) : 'Assessment failed.']);
-  }
 }
 
 export type Choice = {

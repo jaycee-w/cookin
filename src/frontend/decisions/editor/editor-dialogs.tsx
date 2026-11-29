@@ -116,9 +116,9 @@ export function DraftDialog({ workspace, draft, saved, busy, locked, error, onSa
 }
 
 /** Assumption review: what still blocks a preview, every value and its basis, and the evidence. */
-export function ReviewDialog({ draft, priorInput, ready, gaps, busy, locked, error, confirmLabel, onConfirm, onContinueChat, onBackToDraft, onClose }: {
+export function ReviewDialog({ draft, priorInput, ready, gaps, busy, locked, error, onConfirm, onContinueChat, onBackToDraft, onClose }: {
   draft: DecisionDraft; priorInput?: DecisionInput; ready: boolean; gaps: { field: string; message: string }[];
-  busy: boolean; locked: boolean; error: string; confirmLabel: string;
+  busy: boolean; locked: boolean; error: string;
   onConfirm: () => void; onContinueChat: () => void; onBackToDraft: () => void; onClose: () => void;
 }) {
   const { input, attached, workspaceEvidence } = draft;
@@ -157,7 +157,7 @@ export function ReviewDialog({ draft, priorInput, ready, gaps, busy, locked, err
         </div>)}
       </details> : <p className="caption">No evidence attached.</p>}
       <div className="actions dialog-actions">
-        <button type="button" className="button primary" disabled={busy || !ready || locked} onClick={onConfirm}>{confirmLabel}</button>
+        <button type="button" className="button primary" disabled={busy || !ready || locked} onClick={onConfirm}>Preview simulation</button>
         <button type="button" className="button outline" disabled={busy} onClick={onBackToDraft}>Back to draft</button>
       </div>
     </div>

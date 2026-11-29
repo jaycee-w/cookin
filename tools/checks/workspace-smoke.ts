@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
+import type { DecisionInput } from '../../src/shared/decision-schema';
 import { modelCatalog } from '../../src/shared/model-catalog';
+import { sampleAssessment, sampleEvidence, withSuggestedAssumptions } from '../../src/shared/packaging-sample';
 import { ENGINE_VERSION, simulate } from '../../src/shared/simulation';
 
 const origin = 'http://127.0.0.1:3000';
@@ -53,19 +55,26 @@ try {
   assert.equal((await action({ action: 'save-decision', id: decision.id, input: foreignDraft })).response.status, 400);
   assert.doesNotMatch(await (await fetch(origin + '/workspace/' + a + '/decisions/' + decision.id,
     { redirect: 'manual', headers: { cookie: outsider } })).text(), /Simulate conversation/);
-  const request = { action: 'create-run', mode: 'simulate', decision: decision.id, input: decision.draft, requestId: randomUUID() };
-  const first = await action(request);
-  assert.equal(first.response.status, 200, JSON.stringify(first.body));
-  assert.equal(first.body.status, 'complete');
-  assert.equal(first.body.result.draws, 1500);
-  const retry = await action(request);
-  assert.equal(retry.body.id, first.body.id);
-  const teamRunStatus = { action: 'run-status', id: first.body.id };
-  const foreign = await action(teamRunStatus, outsider, b);
-  assert.equal(foreign.response.status, 404);
-  assert.equal((await action(teamRunStatus, outsider)).response.status, 404);
+  // Every saved run goes through save-preview (the legacy create-run path was retired in Phase 7).
+  const request = { action: 'save-preview', decision: decision.id, input: decision.draft, requestId: randomUUID(),
+    seed: 20261128, engineVersion: ENGINE_VERSION, watches: [] };
+  const saved = await action(request);
+  assert.equal(saved.response.status, 200, JSON.stringify(saved.body));
+  const first = saved.body.run;
+  assert.equal(first.status, 'complete');
+  assert.equal(first.result.draws, 1500);
+  assert.equal((await action(request)).body.run.id, first.id);
+  for (const retired of ['create-run', 'run-status', 'preview-model']) {
+    assert.equal((await action({ action: retired, id: first.id })).response.status, 400, retired + ' should be retired');
+  }
+  // A member-only read of the run: outsiders get 404 until invited, and another workspace sees nothing of it.
+  const teamRunRead = { action: 'grants', run: first.id };
+  const foreign = await action(teamRunRead, outsider, b);
+  assert.equal(foreign.response.status, 200);
+  assert.deepEqual(foreign.body, []);
+  assert.equal((await action(teamRunRead, outsider)).response.status, 404);
 
-  const sharePath = origin + '/reports/' + first.body.id;
+  const sharePath = origin + '/reports/' + first.id;
   const report = () => fetch(sharePath, { headers: { cookie: outsider } });
   const signedOutReport = await fetch(sharePath, { redirect: 'manual' });
   assert.equal(signedOutReport.status, 307);
@@ -75,20 +84,20 @@ try {
   assert.doesNotMatch(await (await report()).text(), /Shared decision report<\/p>/);
 
   assert.equal((await action({ action: 'invite', email: guest.toUpperCase() })).response.status, 200);
-  assert.equal((await action(teamRunStatus, outsider)).response.status, 200);
+  assert.equal((await action(teamRunRead, outsider)).response.status, 200);
   assert.equal((await action({ action: 'invite', email: guest, remove: true }, outsider)).response.status, 403);
   assert.match(await (await report()).text(), /Shared decision report<\/p>/);
   assert.equal((await action({ action: 'invite', email: guest, remove: true })).response.status, 200);
-  assert.equal((await action(teamRunStatus, outsider)).response.status, 404);
+  assert.equal((await action(teamRunRead, outsider)).response.status, 404);
   assert.doesNotMatch(await (await report()).text(), /Shared decision report<\/p>/);
 
-  const grant = await action({ action: 'grant', run: first.body.id, email: guest });
+  const grant = await action({ action: 'grant', run: first.id, email: guest });
   assert.equal(grant.response.status, 200);
   const shared = await (await report()).text();
   assert.match(shared, /Shared decision report<\/p>/);
   assert.doesNotMatch(shared, /October expansion calls|Reporting adoption by plan|Keep advanced reports available/);
-  assert.equal((await action(teamRunStatus, outsider)).response.status, 404);
-  assert.equal((await action({ action: 'grant', run: first.body.id, email: guest, revoke: true })).response.status, 200);
+  assert.equal((await action(teamRunRead, outsider)).response.status, 404);
+  assert.equal((await action({ action: 'grant', run: first.id, email: guest, revoke: true })).response.status, 200);
   assert.doesNotMatch(await (await report()).text(), /Shared decision report<\/p>/);
 
   const source = { title: 'Fictional report observed', origin: 'Local smoke test', sourceKey: 'smoke:' + marker,
@@ -98,17 +107,18 @@ try {
   assert.equal((await action({ action: 'save-source', input: source })).body.id, evidence.body.id);
   assert.equal((await action({ action: 'evidence-approval', id: evidence.body.id, allowed: true })).response.status, 200);
 
-  const choice = await action({ action: 'choice', requestId: randomUUID(), decision: decision.id, run: first.body.id,
+  const choice = await action({ action: 'choice', requestId: randomUUID(), decision: decision.id, run: first.id,
     option: decision.draft.options[2].id, rationale: 'The team reserved scheduled exports for Enterprise.' });
   assert.equal(choice.response.status, 200, JSON.stringify(choice.body));
   const outcome = await action({ action: 'outcome', decision: decision.id, requestId: randomUUID(), input: {
     value: 1058700, date: new Date().toISOString().slice(0, 10), notes: 'Fictional observation', evidenceId: evidence.body.id,
   } });
   assert.equal(outcome.response.status, 200, JSON.stringify(outcome.body));
-  const rerun = await action({ ...request, requestId: randomUUID(), prior: first.body.id });
+  const rerun = await action({ ...request, requestId: randomUUID(), prior: first.id });
   assert.equal(rerun.response.status, 200, JSON.stringify(rerun.body));
-  assert.equal(rerun.body.seed, first.body.seed);
-  assert.deepEqual(rerun.body.result, first.body.result);
+  assert.equal(rerun.body.run.prior_run_id, first.id);
+  assert.equal(rerun.body.run.seed, first.seed);
+  assert.deepEqual(rerun.body.run.result, first.result);
 
   const watch = await action({ action: 'save-watch', input: {
     title: 'Public source watch', kind: 'publisher', locator: 'https://www.anthropic.com/news', topics: ['claude'],
@@ -177,7 +187,7 @@ try {
     decision: savedPreview.body.decisionId, prior: savedPreview.body.run.id, watches: [], seed: 891237 };
   const beforeRevision = await previewCounts();
   assert.equal((await action({ ...revisedPreview, decision: otherDecision.id })).response.status, 404);
-  assert.equal((await action({ ...revisedPreview, prior: first.body.id })).response.status, 404);
+  assert.equal((await action({ ...revisedPreview, prior: first.id })).response.status, 404);
   const updateSource = await action({ action: 'save-source', input: { title: 'Fictional new watch observation',
     origin: 'Fictional test', sourceKey: 'preview-revision:' + randomUUID(), kind: 'market', coverage: 'excerpt', modelAllowed: true,
     excerpts: [{ locator: 'Test update', text: 'A fictional new observation that has not been reviewed for this decision.' }] } });
@@ -250,22 +260,11 @@ try {
     assert.equal(repeated, discovered.length);
     console.log('Live Anthropic newsroom watch refreshed and deduplicated.');
   }
-  const liveGroq = process.env.COOKIN_SMOKE_AI === 'groq';
-  const groqKey = liveGroq ? process.env.GROQ_API_KEY : 'local-smoke-placeholder';
-  assert.ok(groqKey, 'Set GROQ_API_KEY for a live Groq smoke test.');
-  const groqConnection = await action({ action: 'save-connection', provider: 'groq', label: 'Groq smoke test', key: groqKey });
+  const groqConnection = await action({ action: 'save-connection', provider: 'groq', label: 'Groq smoke test', key: 'local-smoke-placeholder' });
   assert.equal(groqConnection.response.status, 200, JSON.stringify(groqConnection.body));
   const groqSettings = await action({ action: 'model-settings', provider: 'groq', model: modelCatalog.groq.id, allowPrivate: false, allowExport: false });
   assert.equal(groqSettings.response.status, 200, JSON.stringify(groqSettings.body));
-  const groqPreview = await action({ action: 'preview-model', decision: decision.id, input: { ...decision.draft, evidenceIds: [evidence.body.id] } });
-  assert.equal(groqPreview.response.status, 200, JSON.stringify(groqPreview.body));
-  assert.equal(groqPreview.body.provider, 'groq');
-  assert.equal(groqPreview.body.model, modelCatalog.groq.id);
-  assert.equal(groqPreview.body.privateAllowed, false);
-  assert.deepEqual(groqPreview.body.evidence, []);
-  const refusedEstimate = await action({ ...request, mode: 'estimate', requestId: randomUUID() });
-  assert.equal(refusedEstimate.response.status, 400);
-  console.log('Groq settings and the private-evidence preview passed without a provider request.');
+  console.log('Groq connection and model settings passed without a provider request.');
   // Phase 5: AI status and credential mode, without a provider request.
   const aiStatus = async (cookie = member, ws = a) => {
     const response = await fetch(origin + '/api/workspaces/' + ws + '/ai-status', { headers: { cookie } });
@@ -281,37 +280,6 @@ try {
   assert.equal((await action({ action: 'ai-credential-mode', mode: 'managed' })).response.status, 200);
   assert.equal((await action({ action: 'ai-credential-mode', mode: 'managed' }, outsider)).response.status, 404);
   console.log('AI status and credential mode passed without a provider request.');
-  if (liveGroq || process.env.COOKIN_SMOKE_AI === '1') {
-    const provider = liveGroq ? 'groq' : 'deepseek';
-    if (!liveGroq) {
-      const settings = await action({ action: 'model-settings', provider, model: modelCatalog[provider].id, allowPrivate: false, allowExport: false });
-      assert.equal(settings.response.status, 200, JSON.stringify(settings.body));
-    }
-    const fictional = await action({ action: 'save-source', input: {
-      title: 'Synthetic market evidence for model test', origin: 'Synthetic smoke test', sourceKey: 'model-smoke:' + marker,
-      kind: 'market', coverage: 'excerpt', modelAllowed: true, excerpts: [{
-        locator: 'Fictional release and interviews',
-        text: 'A simulated competitor package includes reporting in its mid-tier plan. Two simulated buyers asked about scheduled exports. No measurable upgrade effect is available.',
-      }],
-    } });
-    assert.equal(fictional.response.status, 200, JSON.stringify(fictional.body));
-    const draft = { ...decision.draft, evidenceIds: [fictional.body.id] };
-    const modelPreview = await action({ action: 'preview-model', decision: decision.id, input: draft, prior: first.body.id });
-    assert.equal(modelPreview.response.status, 200, JSON.stringify(modelPreview.body));
-    assert.ok(modelPreview.body.evidence.some((entry: { id: string }) => entry.id === fictional.body.id));
-    const assessment = await action({ action: 'create-run', mode: 'estimate', decision: decision.id,
-      requestId: randomUUID(), input: draft, prior: first.body.id, modelPreviewToken: modelPreview.body.token, publicConfirmed: true,
-    });
-    assert.equal(assessment.response.status, 200, JSON.stringify(assessment.body));
-    assert.equal(assessment.body.status, 'review', assessment.body.error);
-    const complete = await action({ action: 'create-run', mode: 'simulate', decision: decision.id,
-      requestId: randomUUID(), input: draft, review: assessment.body.id,
-    });
-    assert.equal(complete.response.status, 200, JSON.stringify(complete.body));
-    assert.equal(complete.body.status, 'complete');
-    assert.equal(complete.body.id, assessment.body.id);
-    console.log(`Live ${modelCatalog[provider].label} preview, assessment, review and same-run completion passed.`);
-  }
   const preset = await action({ action: 'preset', input: { title: 'Workspace forecast', view: 'comparison',
     colors: ['#137663','#9b562a','#505aa0','#8b4760'], markers: ['circle','diamond','square','triangle-up'] } });
   assert.equal(preset.response.status, 200, JSON.stringify(preset.body));
@@ -333,11 +301,12 @@ try {
   assert.notEqual(sample.workspaceId, otherSample.workspaceId);
   const sampleAction = (body: unknown, cookie = sample.cookie) => action(body, cookie, sample.workspaceId);
   const original = (await database.query('SELECT id,seed,input FROM runs WHERE decision_id=$1', [sample.decisionId])).rows[0];
-  const runStatus = { action: 'run-status', id: original.id };
-  assert.equal((await sampleAction(runStatus)).response.status, 200);
-  assert.equal((await sampleAction(runStatus, otherSample.cookie)).response.status, 401);
-  assert.equal((await sampleAction(runStatus, member)).response.status, 404);
-  assert.equal((await action(runStatus, sample.cookie, a)).response.status, 401);
+  // Session isolation is decided before any action runs; the sample's own report preview is the positive case.
+  assert.match(await (await fetch(origin + '/reports/' + original.id, { headers: { cookie: sample.cookie } })).text(), /Sample workspace preview/);
+  const sampleProbe = { action: 'grants', run: original.id };
+  assert.equal((await sampleAction(sampleProbe, otherSample.cookie)).response.status, 401);
+  assert.equal((await sampleAction(sampleProbe, member)).response.status, 404);
+  assert.equal((await action(sampleProbe, sample.cookie, a)).response.status, 401);
   assert.equal((await sampleAction({ action: 'grant', run: original.id, email: guest })).response.status, 403);
   assert.equal((await sampleAction({ action: 'preview-source', provider: 'web', locator: 'https://www.anthropic.com/news' })).response.status, 403);
 
@@ -345,34 +314,40 @@ try {
   for (let attempt = 0; attempt < 2; attempt++) {
     const refreshed = await sampleAction({ action: 'refresh-watch', id: watchId });
     assert.equal(refreshed.response.status, 200, JSON.stringify(refreshed.body));
-    assert.equal(refreshed.body.immediate, true);
+    assert.equal(refreshed.body.ok, true);
   }
   const signals = (await database.query('SELECT evidence_id FROM decision_signals WHERE decision_id=$1', [sample.decisionId])).rows;
   assert.equal(signals.length, 1);
   const signal = signals[0].evidence_id;
-  const updated = { ...original.input, evidenceIds: [...original.input.evidenceIds, signal] };
-  const sampleRun = { action: 'create-run', decision: sample.decisionId, prior: original.id };
-  assert.equal((await sampleAction({ ...sampleRun, input: updated, mode: 'simulate', requestId: randomUUID() })).response.status, 400);
+  const updated: DecisionInput = { ...original.input, evidenceIds: [...original.input.evidenceIds, signal] };
+  const sampleRun = { action: 'save-preview', decision: sample.decisionId, prior: original.id, seed: Number(original.seed),
+    engineVersion: ENGINE_VERSION, watches: [] };
+  const unreviewedSample = await sampleAction({ ...sampleRun, input: updated, requestId: randomUUID() });
+  assert.equal(unreviewedSample.response.status, 409);
+  assert.match(unreviewedSample.body.message, /review/);
   assert.equal((await sampleAction({ action: 'review-signal', decision: sample.decisionId, evidence: signal, status: 'attached' })).response.status, 200);
   // The Updates panel's Review impact in the sample: attaches without granting AI access.
   assert.equal((await sampleAction({ action: 'review-impact', decision: sample.decisionId, evidence: signal })).response.status, 200);
   assert.equal((await database.query("SELECT item->>'modelAllowed' AS allowed FROM evidence_versions WHERE id=$1", [signal])).rows[0].allowed, 'false');
-  const reviewed = await sampleAction({ ...sampleRun, input: updated, mode: 'estimate', requestId: randomUUID() });
-  assert.equal(reviewed.response.status, 200, JSON.stringify(reviewed.body));
-  assert.equal(reviewed.body.status, 'review');
-  assert.equal(reviewed.body.provider, null);
-  assert.deepEqual(reviewed.body.assessment.options[1].citations, [signal]);
-  updated.options[1].assumption = reviewed.body.assessment.options[1].assumption;
-  const revised = await sampleAction({ ...sampleRun, input: updated, mode: 'simulate', requestId: randomUUID(), review: reviewed.body.id });
+  // The browser shows the prepared suggestion; loading it edits the draft, which is then saved like any preview.
+  const suggestion = sampleAssessment(updated, [{ id: signal, sourceKey: sampleEvidence[2].sourceKey }]);
+  assert.deepEqual(suggestion.options[1].citations, [signal]);
+  const suggested = withSuggestedAssumptions(updated, suggestion);
+  const revised = await sampleAction({ ...sampleRun, input: suggested, requestId: randomUUID() });
   assert.equal(revised.response.status, 200, JSON.stringify(revised.body));
-  assert.equal(revised.body.status, 'complete');
-  assert.equal(revised.body.prior_run_id, original.id);
-  assert.equal(revised.body.seed, original.seed);
-  assert.equal(revised.body.result.draws, 1500);
-  assert.equal((await sampleAction({ action: 'run-status', id: revised.body.id })).body.result.options.length, 3);
+  const revisedRun = revised.body.run;
+  assert.equal(revisedRun.status, 'complete');
+  assert.equal(revisedRun.prior_run_id, original.id);
+  assert.equal(revisedRun.seed, original.seed);
+  assert.deepEqual(revisedRun.result, simulate(suggested, Number(original.seed)));
+  assert.equal(revisedRun.result.options.length, 3);
+  // The demo's revised run now records "Revised after" like a team workspace's.
+  const sampleSignal = (await database.query('SELECT resulting_run_id FROM decision_signals WHERE decision_id=$1 AND evidence_id=$2',
+    [sample.decisionId, signal])).rows[0];
+  assert.equal(sampleSignal.resulting_run_id, revisedRun.id);
 
   const sampleSave = { ...savePreview, requestId: randomUUID(), basedOn: sample.decisionId,
-    input: updated, watches: [{ kind: 'existing', watchId }] };
+    input: suggested, watches: [{ kind: 'existing', watchId }] };
   assert.equal((await sampleAction({ ...sampleSave, watches: [pendingNew] })).response.status, 403);
   const sampleAtomic = await sampleAction(sampleSave);
   assert.equal(sampleAtomic.response.status, 200, JSON.stringify(sampleAtomic.body));
@@ -392,14 +367,14 @@ try {
   const observation = (await database.query('SELECT observed_on>=horizon_on AS final FROM outcomes WHERE decision_id=$1', [sample.decisionId])).rows[0];
   assert.equal(observation.final, true);
 
-  const previewUrl = origin + '/reports/' + revised.body.id;
+  const previewUrl = origin + '/reports/' + revisedRun.id;
   const demoReport = await (await fetch(previewUrl, { headers: { cookie: sample.cookie } })).text();
   assert.match(demoReport, /Sample workspace preview/);
   assert.doesNotMatch(demoReport, /Fieldwork adds reporting/);
   assert.equal((await fetch(previewUrl, { redirect: 'manual', headers: { cookie: otherSample.cookie } })).status, 307);
   await database.query('UPDATE demo_sessions SET expires_at=now() WHERE workspace_id=$1', [sample.workspaceId]);
-  assert.equal((await sampleAction(runStatus)).response.status, 401);
-  console.log('Passed public sample session reuse and isolation, sample signal assessment and same-seed rerun, outcome review, report access, and expiry.');
+  assert.equal((await sampleAction(sampleProbe)).response.status, 401);
+  console.log('Passed public sample session reuse and isolation, sample suggestion → same-seed revision with Revised after, outcome review, report access, and expiry.');
 } finally {
   for (const id of created) await database.query('DELETE FROM workspaces WHERE id=$1', [id]);
   if (userWasCreated) await database.query('DELETE FROM "user" WHERE email=$1', [guest]);

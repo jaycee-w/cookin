@@ -6,11 +6,10 @@ import { sampleDecision, sampleEvidence } from '../../shared/packaging-sample';
 import { CookinError, requireAdmin, type Identity, type Workspace } from './workspace-access';
 import { pendingAction, saveConnection, tokenHash } from '../integrations/provider-connections';
 import { first, rows, transaction } from '../infrastructure/postgres';
-import { createRun, findDecision, getRun, outcomeInput, previewModel, recordChoice, recordOutcome, saveDecision } from '../decisions/decision-records';
+import { outcomeInput, recordChoice, recordOutcome, saveDecision } from '../decisions/decision-records';
 import { countDemoWrite } from './demo-sessions';
 import { previewWeb, storeEvidence } from '../evidence/evidence-store';
 import { integrationStart, oauthProviders, previewIntegration } from '../integrations/team-connectors';
-import { dispatch } from '../infrastructure/job-dispatch';
 import { privateModelEnabled } from '../decisions/model-assessment';
 import { deliver, grantAccess, grants, savePreset } from '../decisions/saved-reports';
 import { detectSource } from '../sources/source-detect';
@@ -25,9 +24,6 @@ const xAction = <T extends string, S extends z.ZodRawShape>(action: T, shape: S)
 const actionSchema = z.discriminatedUnion('action', [
   xAction('save-preview', savePreviewInput.shape),
   xAction('save-decision', { input: decisionInput, id: id.optional(), basedOn: id.optional() }),
-  xAction('preview-model', { input: decisionInput, prior: id.optional(), decision: id }),
-  xAction('create-run', { input: decisionInput, decision: id, requestId: id, mode: z.enum(['estimate', 'simulate']), prior: id.optional(), review: id.optional(), modelPreviewToken: token.optional(), publicConfirmed: z.boolean().optional() }),
-  xAction('run-status', { id }),
   xAction('choice', { requestId: id, decision: id, run: id, option: id, rationale: z.string().trim().min(3).max(2000) }),
   xAction('outcome', { decision: id, requestId: id, input: outcomeInput }),
   xAction('review-signal', { decision: id, evidence: id, status: z.enum(['reviewed', 'attached']) }),
@@ -65,7 +61,7 @@ const actionSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
-const demoWrites = new Set(['save-decision', 'create-run', 'choice', 'outcome', 'review-signal', 'review-impact', 'dismiss-update', 'save-source', 'refresh-watch', 'preset']);
+const demoWrites = new Set(['save-decision', 'choice', 'outcome', 'review-signal', 'review-impact', 'dismiss-update', 'save-source', 'refresh-watch', 'preset']);
 
 export async function createWorkspace(user: Identity, raw: unknown) {
   const input = z.object({ name: z.string().trim().min(2).max(80), sample: z.boolean().optional() }).parse(raw);
@@ -86,53 +82,14 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
   const action = actionSchema.parse(body);
   const ws = workspace.id;
   const actor: LibraryActor = { workspace: ws, userId: user.id, role: workspace.role, demo: workspace.demo };
-  if (workspace.demo && action.action !== 'run-status' && action.action !== 'save-preview') {
+  // save-preview counts its own demo write inside its transaction.
+  if (workspace.demo && action.action !== 'save-preview') {
     if (!demoWrites.has(action.action)) throw new CookinError('Use a signed-in team workspace for this action.', 403);
     await countDemoWrite(ws);
   }
   switch (action.action) {
     case 'save-preview': return savePreview(workspace, user, action);
     case 'save-decision': return saveDecision(ws, user.id, action.input, action.id, action.basedOn);
-    case 'preview-model': {
-      if (!await findDecision(ws, action.decision)) throw new CookinError('Decision not found.', 404);
-      const preview = await previewModel(workspace, action.input, action.prior, action.decision);
-      const approval = await pendingAction(ws, 'model-preview', {
-        decision: action.decision, preview: JSON.stringify(preview), privateApproved: preview.privateAllowed,
-      }, user.id);
-      return { ...preview, token: approval, priorId: action.prior };
-    }
-    case 'create-run': {
-      let reviewedPayload: string | undefined;
-      if (action.mode === 'estimate' && !workspace.demo) {
-        const consent = action.modelPreviewToken && await first<{ payload: { preview: string; privateApproved: boolean } }>(
-          'DELETE FROM pending_actions WHERE token_hash=$1 AND workspace_id=$2 AND user_id=$3 ' +
-          "AND kind='model-preview' AND payload->>'decision'=$4 AND expires_at>now() RETURNING payload",
-          [tokenHash(action.modelPreviewToken), ws, user.id, action.decision],
-        );
-        if (!consent || (!consent.payload.privateApproved && !action.publicConfirmed)) {
-          throw new CookinError('Review and approve the model request before sending it.');
-        }
-        reviewedPayload = consent.payload.preview;
-      }
-      const run = await createRun({
-        workspace, user, input: action.input, decision: action.decision, request: action.requestId,
-        mode: workspace.demo && action.mode === 'estimate' ? 'sample-assessment' : action.mode,
-        prior: action.prior, review: action.review, reviewedPayload,
-      });
-      if (!run) throw new CookinError('Could not create the run.');
-      if (run.status === 'queued') {
-        try { await dispatch('estimate', run.id); }
-        catch {
-          await rows("UPDATE runs SET status='failed',error='Could not queue this assessment. Try again or enter assumptions manually.' WHERE id=$1 AND status='queued'", [run.id]);
-        }
-      }
-      return getRun(ws, run.id);
-    }
-    case 'run-status': {
-      const run = await getRun(ws, action.id);
-      if (!run) throw new CookinError('Run not found.', 404);
-      return run;
-    }
     case 'choice':
       await recordChoice(ws, user.id, action.decision, action.run, action.option, action.rationale, action.requestId);
       return { ok: true };
@@ -194,11 +151,9 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
       if (!await first("SELECT id FROM watches WHERE workspace_id=$1 AND id=$2 AND (NOT $3::boolean OR kind='sample')", [ws, action.id, workspace.demo])) {
         throw new CookinError('Source not found.', 404);
       }
-      if (workspace.demo) {
-        await refreshWatch(action.id, { workspace: ws });
-        return { ok: true, immediate: true };
-      }
-      return { ok: true, ...await dispatch('watch', action.id, ws) };
+      // Runs inline, bounded by the source fetch timeouts; scheduled checks use `npm run jobs:run`.
+      await refreshWatch(action.id, { workspace: ws });
+      return { ok: true };
     }
     case 'save-source-set':
       return transaction(client => saveSourceSet(client, actor, action.input, action.id));

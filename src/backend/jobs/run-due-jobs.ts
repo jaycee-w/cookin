@@ -1,8 +1,8 @@
 /**
  * Scheduled work, run every 30 minutes by `npm run jobs:run` (Railway cron
- * service `cookin-jobs`) or the legacy Netlify scheduled function:
- *   1. sweep: expired demo workspaces, stuck background estimates, expired
- *      single-use tokens and expired evidence;
+ * service `cookin-jobs`):
+ *   1. sweep: expired demo workspaces, expired single-use tokens and expired
+ *      evidence;
  *   2. refresh every due source, three at a time;
  *   3. optional AI triage of new updates.
  * Each step is safe to repeat: leases and source keys make reruns idempotent.
@@ -18,17 +18,13 @@ const concurrency = () => process.env.COOKIN_LOCAL_DEV === '1' ? 1 : 3;
 
 export async function sweep() {
   await deleteExpiredDemos();
-  const stuck = await rows(
-    "UPDATE runs SET status='failed', error='The assessment timed out. Retry or enter assumptions manually.', updated_at=now() " +
-    "WHERE status IN ('queued','estimating') AND updated_at<now()-interval '10 minutes' RETURNING id",
-  );
   const tokens = await rows('DELETE FROM pending_actions WHERE expires_at<now() RETURNING token_hash');
   // Expired evidence (YouTube Data API items) is removed unless an outcome cites it.
   const evidence = await rows(
     'DELETE FROM evidence_versions e WHERE e.expires_at<now() AND e.watch_id IS NOT NULL ' +
     'AND NOT EXISTS (SELECT 1 FROM outcomes o WHERE o.evidence_id=e.id) RETURNING id',
   );
-  return { stuckRuns: stuck.length, expiredTokens: tokens.length, expiredEvidence: evidence.length };
+  return { expiredTokens: tokens.length, expiredEvidence: evidence.length };
 }
 
 /** Runs `task` over `items` with at most `limit` in flight. */

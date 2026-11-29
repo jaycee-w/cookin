@@ -2,16 +2,12 @@ import type { Assumption } from '@/shared/decision-schema';
 
 /**
  * Plain-language names for simulation results and the AI permission, used by
- * every page. The model-facing vocabulary in `src/shared/` stays unchanged
+ * every page. The labels live in `src/shared/result-labels.ts` so exports use
+ * them too. The model-facing vocabulary in `src/shared/` stays unchanged
  * ("chance of no additional impact"), so prompts and saved records keep their
  * meaning; `plainCopy()` translates it where those messages reach a person.
  */
-export const resultLabels = {
-  targetHit: 'Chance of hitting target',
-  range: 'Likely range (80%)',
-  noChange: 'Chance it changes nothing',
-  median: 'Median',
-} as const;
+export { resultLabels } from '@/shared/result-labels';
 
 /** The one name for the per-file and per-source AI permission. */
 export const AI_PERMISSION = 'Allow AI to read';
