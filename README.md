@@ -151,12 +151,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Deployment and verification
 
-**Live (checked November 28, 2026, 01:33 PST):**
+**Live (checked November 28, 2026, 17:30 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
-| `cookin-app` | `69c703db-7d66-4b2e-973c-a8528320bd3a`, 01:15 PST | Release `phase6-2026-11-28` (`main` at `5f53bdf`), prompt `simulate-chat-31`. The `sourceSha256` `7cce2929…300f` at the product domain matches the local marker; `/` and `/demo` return 200 |
-| `cookin-jobs` | `e04b2608-4db5-416b-bcdd-b6db26cc2699`, 01:17 PST | The same source (`main` at `5f53bdf`). Its 01:30 PST run exited cleanly (`due=0 failed=0`) |
+| `cookin-app` | `a2a4696b-c94a-4c4e-b188-b3af84b66d69`, 17:22 PST | Release `phase6-2026-11-28-r2` (`main` at `d516adc`), prompt `simulate-chat-32`. The `sourceSha256` `467bcff3…e43b` at the product domain matches the local marker; `/` and `/demo` return 200 |
+| `cookin-jobs` | `9164c71b-25a6-44b7-86fb-8488a7b298ea`, 17:25 PST | The same source (`main` at `d516adc`). Its 17:30 PST run exited cleanly (`due=0 failed=0`) |
 
 **Releases.** Each is a superset of the one before.
 - **`phase3-2026-11-27-r2`.** A PostgreSQL export was taken before it. No restore drill has been performed.
@@ -196,6 +196,10 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - both turns used `deepseek-flash` with billing `cookin` and a ledger ID; the allowance line went from 38 to 36;
   - **Export or share** opened on the reloaded saved run;
   - `/` and `/demo` have no horizontal scroll at 375 px.
+- **Phase 6 r2** (November 28, 17:27 PST, a fictional “Fennel” Brazil decision in the same “Phase 5 acceptance” workspace):
+  - Instant asked for the target, the status-quo trend and Brazil history in one card; the answers were 50,000, “Not sure” and “Not sure”;
+  - the answers arrived with their questions. The reply recorded the target, asked nothing again and pointed to **Develop forecast · Thinking**;
+  - the allowance line went from 32 to 30.
 
 **Accepted locally** (disposable databases, fictional inputs):
 - **Phase 4.** Tests and the HTTP smoke test pass, covering:
@@ -215,7 +219,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - `npm run check`, 95 tests and `npm run build` pass; `npm run smoke` passes against a fresh `COOKIN_LOCAL_DATABASE_DIR`;
   - engine parity: `simulate()` output is identical to `main` before the change for 16 seed/risk combinations, and a test ties the landing hero’s draws to the engine’s medians;
   - browser regression on desktop and at 375 px: chat → Thinking (one managed turn, 27.7 s, allowance 40 → 39) → Ready → preview → save → reload (saved values equal the preview) → export; Sources (**Check now**, Updates); demo **Review impact** → suggested assumptions → revised run (53% → 20%); Settings; landing (live demo sliders recompute, 53% → 81%); guided demo; no horizontal scroll at 375 px. Screenshots are in `.local/phase6-evidence/`.
-- **r2** (November 28, local managed DeepSeek, fictional Brazil expansion):
+- **Phase 6 r2** (November 28, local managed DeepSeek, fictional Brazil expansion):
   - the reported turn (a Hong Kong clarification answered with 500 and 4,000,000) was replayed 7 times: no repeated question, no failed turn. Before the fix, 2 of 4 replays failed the draft checks;
   - every repair of a user figure mislabeled as reported succeeded on its second attempt (5 of 5);
   - the 10 chat-benchmark cases about questions and clarifications passed 8 of 10 both before and after. Case 30 now passes. Case 9 misses only a wording regex: its target is still the correct 24%. Case 35 failed both times;
@@ -232,6 +236,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 **Known issues:**
 - Instant still occasionally re-asks a reworded version of a question the user declined; the word-for-word safeguard does not catch rewording.
+- After “not sure” for the status-quo trend, Instant sometimes assumes a flat trend instead of leaving it unset (seen once online in r2). It says so in the reply, and **Review assumptions** shows the value to change.
 - The demo’s **Review impact** saves through the legacy run path, which never records **Revised after** (only `save-preview` does). Unchanged in Phase 6.
 - Exports keep their earlier wording: the CSV column and the Datawrapper chart title still say “target hit rate”.
 - The production install reports 63 npm advisories (37 high, 22 moderate, 4 low, none critical), mostly under the legacy Netlify tooling. Passing functional checks is not a clean security audit.
