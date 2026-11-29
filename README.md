@@ -151,12 +151,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Deployment and verification
 
-**Live (checked November 28, 2026, 17:30 PST):**
+**Live (checked November 28, 2026, 23:30 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
-| `cookin-app` | `a2a4696b-c94a-4c4e-b188-b3af84b66d69`, 17:22 PST | Release `phase6-2026-11-28-r2` (`main` at `d516adc`), prompt `simulate-chat-32`. The `sourceSha256` `467bcff3…e43b` at the product domain matches the local marker; `/` and `/demo` return 200 |
-| `cookin-jobs` | `9164c71b-25a6-44b7-86fb-8488a7b298ea`, 17:25 PST | The same source (`main` at `d516adc`). Its 17:30 PST run exited cleanly (`due=0 failed=0`) |
+| `cookin-app` | `5ce88757-e21a-48d5-89f7-e5d3354d39c6`, 23:13 PST | Release `phase7-2026-11-28` (`main` at `4d20db6`), prompt `simulate-chat-33`. The `sourceSha256` `f15c63f1…9398` at the product domain matches the local marker; `/` and `/demo` return 200 |
+| `cookin-jobs` | `d02eddfe-3609-4580-86fe-671464150524`, 23:15 PST | The same source (`main` at `4d20db6`). Its 23:32 PST run exited cleanly (`due=0 failed=0`), with the new summary (no `stuckRuns` field) |
 
 **Releases.** Each is a superset of the one before.
 - **`phase3-2026-11-27-r2`.** A PostgreSQL export was taken before it. No restore drill has been performed.
@@ -176,6 +176,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - the repair hint for a user-stated figure mislabeled as reported now names the right kind, so those turns recover instead of failing the draft checks.
 
   No migration; the engine is unchanged.
+- **`phase7-2026-11-28`.** Cleanup. No migration, no environment change; the engine is unchanged.
+  - Removed the Netlify path: `netlify.toml`, `netlify/functions/`, the `AWL_API_KEY` / `COOKIN_JOB_ORIGIN` worker branches (neither was set in Railway) and the `NETLIFY_DB_URL` fallback. **Check now** runs inline, as it already did on Railway. `netlify/database/migrations/` keeps its name and stays authoritative.
+  - Dropped `@netlify/async-workloads` and `@netlify/database` (1,624 lockfile packages; no other version changed). The production audit went from 63 advisories to 2 moderate.
+  - Retired the legacy background estimate (`preview-model`, `create-run`, `run-status`, `estimateRun`, the stuck-run sweep). The demo’s **Review impact** now shows its prepared suggestion in the browser and saves through `save-preview`, so its revised run records **Revised after**.
+  - The Datawrapper CSV column and chart title say “Chance of hitting target”, like the product (labels moved to `src/shared/result-labels.ts`). Report URLs are unchanged.
+  - Prompt `simulate-chat-33`: a question answered “not sure” is not asked again in other words or as a request for the same data, the field stays unset, and “not sure” about whether data exists counts as declining it.
 
 **Accepted on the product domain** (fictional data only):
 - **Phase 3.** Google sign-in and a manual scenario:
@@ -201,6 +207,11 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - the answers arrived with their questions. The reply recorded the target, asked nothing again and pointed to **Develop forecast · Thinking**;
   - the allowance line went from 32 to 30.
 
+- **Phase 7** (November 28, fictional or approved public data):
+  - **Review impact → save → Revised after**, on `phase6-2026-11-28-r2` before the deploy (18:04 PST, QA workspace “Cookin Staging QA”, which follows SaaStr). **Review impact** on the SaaStr update “5 Interesting Learnings from HubSpot…” → the prepared Thinking message → one managed Thinking turn (33 s; allowance 18 → 17), which judged that the update did not justify changing the assumptions → preview → save. The saved run shows **Revised after: 5 Interesting Learnings from HubSpot… (SaaStr)** before and after reload; the run list grew from 1 to 2. The team path is unchanged in Phase 7;
+  - on `phase7-2026-11-28` (23:16–23:19 PST): the guided demo’s sample workspace → **Check now** (“Check finished.”) → **Review impact** → **Load suggestions into draft** → preview → save → reload shows **Revised after: Fieldwork adds reporting to its mid-tier plan (Fieldwork release notes)**, with Move to Enterprise at 53% → 20%;
+  - signed in, in the “Phase 5 acceptance” workspace: **Continue in chat** → one Instant turn (allowance 17 → 16) → preview → save → reload. The saved values equal the preview ($224,174.89 and $207,886.45), and the run list grew from 2 to 3.
+
 **Accepted locally** (disposable databases, fictional inputs):
 - **Phase 4.** Tests and the HTTP smoke test pass, covering:
   - host admission, company context and collections;
@@ -225,28 +236,35 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - the 10 chat-benchmark cases about questions and clarifications passed 8 of 10 both before and after. Case 30 now passes. Case 9 misses only a wording regex: its target is still the correct 24%. Case 35 failed both times;
   - in the browser, card answers arrive labeled, “Not sure” is respected and the card is not repeated;
   - check, 98 tests and build pass.
+- **Phase 7** (November 28):
+  - `npm run check`, 100 tests and `npm run build` pass; `npm run smoke` passes against a fresh `COOKIN_LOCAL_DATABASE_DIR`. The smoke test now saves every run through `save-preview`, checks that `create-run`, `run-status` and `preview-model` are rejected, and checks that the demo’s revised run sets `decision_signals.resulting_run_id`;
+  - browser: demo **Review impact** → suggestion → preview → save → **Revised after**; a signed-in Instant turn → preview → save → reload (values equal); **Export or share** and Settings show unchanged wording; no horizontal scroll at 375 px on `/`, `/demo` and the decision page. Screenshots are in `.local/phase7-evidence/`;
+  - Instant after “not sure”, local managed DeepSeek, as `pm@cookin.test` mirroring the browser’s card answers and `sourceRequestShown`, classified by hand (`.local/evaluation/phase7-not-sure/summary.md`). A run counts as a re-ask when the reply or the next card asks again for the same figure or data:
+
+    | | `simulate-chat-32` | `simulate-chat-33` |
+    | --- | --- | --- |
+    | Re-asked after “not sure” | 6 of 8 runs | 2 of 9 runs |
+    | Set a flat trend after “not sure” | 0 of 8 | 0 of 9 |
+    | Chat-benchmark question cases 9, 13, 18, 21, 26, 30–33, 35 | 8 of 10 (r2 run) | 9 of 10 (35 failed both times) |
+
+    Cases 1 and 2 (capturing options) also pass with version 33, and case 21 (an explicit flat trend becomes 0) still passes.
 - **Phase 2 connectors.** Slack, Linear, Notion and Datawrapper were accepted on the Railway sandbox on November 22–24.
 
 **Not verified on the product domain:**
-- **Review impact** → chat → save showing **Revised after**.
+- **Connecting Slack, Linear or Notion since the domain change.** **Connect** sends `redirect_uri=https://app.usecookin.com/api/connect/<provider>` (seen in the Linear request on November 28), and all seven connector variables are set on `cookin-app`. Each provider asked for sign-in before checking the redirect, so it is unconfirmed whether their app settings list the new URL, and Slack’s interactivity URL `https://app.usecookin.com/api/slack`. The connections stored during the sandbox acceptance still exist in the QA workspace; sending through them was not retried.
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.
-- Stored `cost_micro_usd` values. The figures above are computed from logged usage with the shipped tariff.
-- Connector callbacks since the domain change.
+- Stored `cost_micro_usd` values. The figures above are computed from logged usage with the shipped tariff. Checking needs database access (private host only; `railway ssh` needs an SSH key the owner has not registered).
 - Optional source triage, which is off.
 
 **Known issues:**
-- Instant still occasionally re-asks a reworded version of a question the user declined; the word-for-word safeguard does not catch rewording.
-- After “not sure” for the status-quo trend, Instant sometimes assumes a flat trend instead of leaving it unset (seen once online in r2). It says so in the reply, and **Review assumptions** shows the value to change.
-- The demo’s **Review impact** saves through the legacy run path, which never records **Revised after** (only `save-preview` does). Unchanged in Phase 6.
-- Exports keep their earlier wording: the CSV column and the Datawrapper chart title still say “target hit rate”.
-- The production install reports 63 npm advisories (37 high, 22 moderate, 4 low, none critical), mostly under the legacy Netlify tooling. Passing functional checks is not a clean security audit.
-- The Netlify path (`netlify.toml`, `netlify/functions/`, `AWL_API_KEY`, `COOKIN_JOB_ORIGIN`) is unused on Railway. The migrations under `netlify/database/migrations/` are still authoritative.
+- Instant can still re-ask after “not sure” (2 of 9 local runs with `simulate-chat-33`, down from 6 of 8). The browser’s word-for-word card filter is the only deterministic safeguard.
+- A flat trend assumed after “not sure” was seen once online in r2 but not reproduced locally (0 of 17 runs). Version 33 forbids it explicitly; **Review assumptions** would show the value.
+- `npm audit --omit=dev` reports 2 moderate advisories (`exceljs` → `uuid`), none high or critical. The only offered fix downgrades `exceljs` to 3.4.0.
+- `workspaces.private_model_approved` is still saved by Settings, but no model call reads it since the background estimate was retired.
+- `assess()` (`model-assessment.ts`) remains only for the offline `npm run benchmark`.
 
 ## Next
 
-1. Run one **Review impact** → chat → save with **Revised after** on the product domain.
+1. Confirm connector sign-in on the product domain: the owner signs in to Slack, Linear and Notion and checks that each provider’s app settings list `https://app.usecookin.com/api/connect/<provider>` (and Slack’s `/api/slack`).
 2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
-3. **Phase 7 candidates**, to agree first:
-   - remove the legacy Netlify path and clean up dependencies;
-   - retire the legacy background estimate;
-   - mobile polish.
+3. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
