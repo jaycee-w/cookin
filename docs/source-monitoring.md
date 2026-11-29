@@ -153,7 +153,7 @@ Adding the event bundle creates an event collection of deduplicated sources.
 
 ## Company context in chat
 
-Chat adds `companyContext` (brief and instructions) to the user message, labeled as user-provided background. The prompt (`simulate-chat-32`) says it shapes framing and terminology but is never a cited source for a number and never overrides the rules. Source text stays untrusted data.
+Chat adds `companyContext` (brief and instructions) to the user message, labeled as user-provided background. The prompt (`simulate-chat-33`) says it shapes framing and terminology but is never a cited source for a number and never overrides the rules. Source text stays untrusted data.
 
 ## Optional AI triage
 

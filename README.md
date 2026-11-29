@@ -17,7 +17,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 | 4 · [Source monitoring](docs/source-monitoring.md) | Live; scheduled refresh every 30 minutes |
 | 5 · [Managed AI](docs/managed-model-access.md) | Live; online chat-to-save acceptance passed |
 | 6 · UI redesign and landing page | Live (`phase6-2026-11-28`); signed-in chat-to-save passed online |
-| 7 · Optional polish | Not started; scope to be agreed |
+| 7 · Cleanup | Netlify path and the legacy background estimate removed; demo **Review impact** records **Revised after**; prompt `simulate-chat-33` (release in **Deployment and verification**) |
 
 ## Use the product
 
@@ -43,7 +43,7 @@ The decision page puts the chat on the left and the context rail on the right (*
 **Follow sources.** Under **Sources**, or **+ → Add sources** in a decision:
 - Paste a link, or pick from the catalog: newsletters, podcasts, YouTube channels and conference bundles.
 - New items that match a decision appear under **Updates**.
-- **Review impact** attaches an update and prepares a Thinking message about it. A run saved after that review shows **Revised after: ⟨update⟩**. **Dismiss** changes nothing else.
+- **Review impact** attaches an update and prepares a Thinking message about it (the demo shows a prepared suggestion instead). A run saved after that review shows **Revised after: ⟨update⟩**. **Dismiss** changes nothing else.
 - **Company context** (a brief and instructions) is included in chat as user-provided background.
 
 **Where AI comes from.**
@@ -75,7 +75,7 @@ COOKIN_SIMULATE_CHAT=1 npm run dev:local
 
 ```sh
 npm run check     # TypeScript
-npm test          # deterministic tests (98)
+npm test          # deterministic tests (100)
 npm run build     # production build
 npm run smoke     # HTTP regression; needs the local server and its disposable database
 COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres npm run jobs:run   # one scheduled pass
