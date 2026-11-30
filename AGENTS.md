@@ -32,7 +32,7 @@ npm run check && npm test && npm run build
 npm run smoke   # against the local server and its disposable database only
 ```
 
-- The folder is synced by OneDrive. If commands stall, check for cloud-only files with `find node_modules -flags +dataless`; reinstalling dependencies with `npm ci` fixes it.
+- The folder is synced by OneDrive. If commands stall, check for cloud-only files with `find node_modules -flags +dataless`; reinstalling dependencies with `npm ci` fixes it. OneDrive can also restore old file versions and leave `<name>-<computer name>.<ext>` conflict copies (November 30: 16 files and `node_modules` were reverted to Phase 3). Before testing or deploying, run `git status`. If tracked files changed that nobody edited, compare them with git history, and confirm with the user before restoring.
 - The preview tool's `cookin-app` entry runs the dev server above on port 3000 with `.local/dev-db`. It is defined in `.claude/launch.json` here and in the parent `CS177-Cookin/` folder, and a session uses the file in the folder it was opened in. For `npm run smoke`, start the server from the shell on a disposable database (`COOKIN_LOCAL_DATABASE_DIR=.local/smoke-db`) after stopping the preview.
 - Live model evaluations bill a provider account; use fictional or approved public material only.
 - `Cookin/` is a local git repository: one branch per phase, committed at phase milestones and merged to `main` after acceptance (user-approved workflow). There is no remote; never push.

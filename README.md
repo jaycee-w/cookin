@@ -251,12 +251,13 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 - **Phase 2 connectors.** Slack, Linear, Notion and Datawrapper were accepted on the Railway sandbox on November 22–24.
 
 **Not verified on the product domain:**
-- **Connecting Slack, Linear or Notion since the domain change.** **Connect** sends `redirect_uri=https://app.usecookin.com/api/connect/<provider>` (seen in the Linear request on November 28), and all seven connector variables are set on `cookin-app`. Each provider asked for sign-in before checking the redirect, so it is unconfirmed whether their app settings list the new URL, and Slack’s interactivity URL `https://app.usecookin.com/api/slack`. The connections stored during the sandbox acceptance still exist in the QA workspace; sending through them was not retried.
+- **Connecting Notion since the domain change.** On November 30 the Notion sign-in did not persist in the browser used for the check, so **Connect Notion** never reached the authorize page. The connections stored during the sandbox acceptance still exist in the QA workspace; sending through them was not retried.
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.
 - Stored `cost_micro_usd` values. The figures above are computed from logged usage with the shipped tariff. Checking needs database access (private host only; `railway ssh` needs an SSH key the owner has not registered).
 - Optional source triage, which is off.
 
 **Known issues:**
+- **Connecting Slack or Linear fails on the product domain** (checked signed in on November 30, stopping before any grant). **Connect** sends `redirect_uri=https://app.usecookin.com/api/connect/<provider>`. Slack answers “redirect_uri did not match any configured URIs” and Linear answers “Invalid redirect_uri parameter for the application”. The fix is in each provider’s app settings, not in code (Next → 1).
 - Instant can still re-ask after “not sure” (2 of 9 local runs with `simulate-chat-33`, down from 6 of 8). The browser’s word-for-word card filter is the only deterministic safeguard.
 - A flat trend assumed after “not sure” was seen once online in r2 but not reproduced locally (0 of 17 runs). Version 33 forbids it explicitly; **Review assumptions** would show the value.
 - `npm audit --omit=dev` reports 2 moderate advisories (`exceljs` → `uuid`), none high or critical. The only offered fix downgrades `exceljs` to 3.4.0.
@@ -265,6 +266,9 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Next
 
-1. Confirm connector sign-in on the product domain: the owner signs in to Slack, Linear and Notion and checks that each provider’s app settings list `https://app.usecookin.com/api/connect/<provider>` (and Slack’s `/api/slack`).
+1. Register the product domain with the connector providers (the owner, in each provider’s developer settings). Then press **Connect** for each one in Settings, and check that the authorize page loads and returns to Settings:
+   - Slack app: add `https://app.usecookin.com/api/connect/slack` to the OAuth redirect URLs, and set the Interactivity request URL to `https://app.usecookin.com/api/slack`;
+   - Linear OAuth application: add `https://app.usecookin.com/api/connect/linear` to the callback URLs;
+   - Notion integration: check that the redirect URIs include `https://app.usecookin.com/api/connect/notion`.
 2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
 3. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
