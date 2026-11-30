@@ -253,14 +253,20 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - Fix, in the owner’s provider apps: each now lists that URL next to the sandbox one, and the Slack app’s Interactivity request URL is `https://app.usecookin.com/api/slack`. The Slack app has no slash commands, and its events are off.
   - Result: **Connect** → the provider’s consent page → back to Settings showing “Integration connected.” passed for Slack, Linear and Notion in the QA workspace. Each refreshed the existing connection. Linear skips its consent page for an app the user already authorized.
   - Notion only installs into its development workspace, Cookin Test, so choose that workspace on Notion’s page.
+  - Imports through the refreshed connections, all saved with **Allow AI to read** off:
+    - Linear `USE-5` and Notion `Cookin-test` each previewed one excerpt. Their content was unchanged since November 24, so saving returned the existing evidence rows.
+    - The Slack shortcut **Import to Cookin’**, run on a fictional message in `#all-cookin`, opened the dialog. Its link opened the preview on the QA Sources page, and saving added the evidence “Slack message”.
 
 **Not verified on the product domain:**
-- Importing through, or sharing to, the refreshed Slack, Linear and Notion connections.
+- Sharing a report to Slack or Linear through the refreshed connections.
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.
 - Stored `cost_micro_usd` values. The figures above are computed from logged usage with the shipped tariff. Checking needs database access (private host only; `railway ssh` needs an SSH key the owner has not registered).
 - Optional source triage, which is off.
 
 **Known issues:**
+- **The Slack import link opens the wrong Sources tab.** The dialog’s link goes to `/sources?slack=…`. `sources-tabs.tsx` picks the starting tab only from the URL hash, so the page opens on **Updates** while the Slack preview waits on **Files**.
+- **The Slack shortcut fails in direct messages.** `handleSlack` accepts only channel IDs that start with C or G, so a DM (D…) returns 400 and Slack shows “Sorry, that didn’t work.” Seen twice in the HTTP logs on November 30.
+- **Re-importing unchanged content keeps the earlier AI permission.** `storeEvidence` deduplicates on content without `modelAllowed`. Re-importing Notion `Cookin-test` with the box unticked kept its earlier “AI can read”. The library shows the label, and the permission can be changed there.
 - Instant can still re-ask after “not sure” (2 of 9 local runs with `simulate-chat-33`, down from 6 of 8). The browser’s word-for-word card filter is the only deterministic safeguard.
 - A flat trend assumed after “not sure” was seen once online in r2 but not reproduced locally (0 of 17 runs). Version 33 forbids it explicitly; **Review assumptions** would show the value.
 - `npm audit --omit=dev` reports 2 moderate advisories (`exceljs` → `uuid`), none high or critical. The only offered fix downgrades `exceljs` to 3.4.0.
@@ -269,6 +275,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Next
 
-1. Use each connector once on the product domain with fictional content: import a Linear issue and a Notion page, run the Slack message shortcut **Import to Cookin’**, and share a report to Linear or Slack. Sharing posts a message, so agree on the destination first.
-2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
-3. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
+1. Open the **Files** tab when the Sources page has `?slack=`. Decide whether the Slack shortcut should accept DMs or reply with a clear “use a channel message” notice.
+2. Share a report to Slack or Linear on the product domain. Sharing posts a message, so agree on the destination first.
+3. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
+4. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
