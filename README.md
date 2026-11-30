@@ -249,15 +249,18 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
     Cases 1 and 2 (capturing options) also pass with version 33, and case 21 (an explicit flat trend becomes 0) still passes.
 - **Phase 2 connectors.** Slack, Linear, Notion and Datawrapper were accepted on the Railway sandbox on November 22–24.
+- **Connectors on the product domain (November 30).** The first signed-in check failed: Slack and Linear rejected `redirect_uri=https://app.usecookin.com/api/connect/<provider>`.
+  - Fix, in the owner’s provider apps: each now lists that URL next to the sandbox one, and the Slack app’s Interactivity request URL is `https://app.usecookin.com/api/slack`. The Slack app has no slash commands, and its events are off.
+  - Result: **Connect** → the provider’s consent page → back to Settings showing “Integration connected.” passed for Slack, Linear and Notion in the QA workspace. Each refreshed the existing connection. Linear skips its consent page for an app the user already authorized.
+  - Notion only installs into its development workspace, Cookin Test, so choose that workspace on Notion’s page.
 
 **Not verified on the product domain:**
-- **Connecting Notion since the domain change.** On November 30 the Notion sign-in did not persist in the browser used for the check, so **Connect Notion** never reached the authorize page. The connections stored during the sandbox acceptance still exist in the QA workspace; sending through them was not retried.
+- Importing through, or sharing to, the refreshed Slack, Linear and Notion connections.
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.
 - Stored `cost_micro_usd` values. The figures above are computed from logged usage with the shipped tariff. Checking needs database access (private host only; `railway ssh` needs an SSH key the owner has not registered).
 - Optional source triage, which is off.
 
 **Known issues:**
-- **Connecting Slack or Linear fails on the product domain** (checked signed in on November 30, stopping before any grant). **Connect** sends `redirect_uri=https://app.usecookin.com/api/connect/<provider>`. Slack answers “redirect_uri did not match any configured URIs” and Linear answers “Invalid redirect_uri parameter for the application”. The fix is in each provider’s app settings, not in code (Next → 1).
 - Instant can still re-ask after “not sure” (2 of 9 local runs with `simulate-chat-33`, down from 6 of 8). The browser’s word-for-word card filter is the only deterministic safeguard.
 - A flat trend assumed after “not sure” was seen once online in r2 but not reproduced locally (0 of 17 runs). Version 33 forbids it explicitly; **Review assumptions** would show the value.
 - `npm audit --omit=dev` reports 2 moderate advisories (`exceljs` → `uuid`), none high or critical. The only offered fix downgrades `exceljs` to 3.4.0.
@@ -266,9 +269,6 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Next
 
-1. Register the product domain with the connector providers (the owner, in each provider’s developer settings). Then press **Connect** for each one in Settings, and check that the authorize page loads and returns to Settings:
-   - Slack app: add `https://app.usecookin.com/api/connect/slack` to the OAuth redirect URLs, and set the Interactivity request URL to `https://app.usecookin.com/api/slack`;
-   - Linear OAuth application: add `https://app.usecookin.com/api/connect/linear` to the callback URLs;
-   - Notion integration: check that the redirect URIs include `https://app.usecookin.com/api/connect/notion`.
+1. Use each connector once on the product domain with fictional content: import a Linear issue and a Notion page, run the Slack message shortcut **Import to Cookin’**, and share a report to Linear or Slack. Sharing posts a message, so agree on the destination first.
 2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
 3. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
