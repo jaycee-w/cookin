@@ -41,11 +41,11 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | URL | Feature | Server data | Main component |
 | --- | --- | --- | --- |
 | `/` | Landing page: hero canvas of the sample decision’s seeded draws, a live demo whose sliders rerun the engine in the browser, how it works, sources, trust | none; `src/shared/packaging-sample.ts` | `src/app/(public)/page.tsx` + `frontend/marketing/*` |
-| `/demo` | Guided fictional walkthrough; starts an anonymous 24-hour sample workspace (`use-demo-launch.ts`, also behind the landing page’s “Open the full sample workspace”) | none | `frontend/workspaces/demo-walkthrough.tsx` |
+| `/demo` | Guided fictional walkthrough that compares numbers in the browser only; it points to the sample workspace for the full loop (saved revision, **Revised after**). Starts an anonymous 24-hour sample workspace (`use-demo-launch.ts`, also behind the landing page’s “Open the full sample workspace”) | none | `frontend/workspaces/demo-walkthrough.tsx` |
 | `/sign-in` | Google sign-in; in loopback development, the local demo PM | `identity()` | `frontend/workspaces/sign-in-form.tsx` |
 | `/workspace` | Lists my workspaces; creates a workspace | `workspace_members`, `workspaces` | `frontend/workspaces/workspace-create.tsx` |
 | `/workspace/:id` | Decisions (the library) and "Needs a review" (new updates, due reviews) | `listDecisions()` | page file |
-| `/workspace/:id/decisions/:decision` (`new` for a fresh one; `?review=<evidence>` opens chat about an update; `new?reuse=<decision>&run=<run>` starts from a saved run) | The decision workspace: workflow bar (Draft → Preview → Saved), chat, context rail (Brief · Evidence · Updates), draft, review, preview, save, export, Add sources, team choice, outcome | `findDecision`, `listEvidence`, `listRuns`, `listUpdates`, `listSources`, `listSourceSets`, `workspaceHosts`, `listChoices`, `listOutcomes`, `getPreset`, `connectionList` | `frontend/decisions/decision-editor.tsx` (with `editor/*`) + `simulate-conversation.tsx` (with `chat/*`); `frontend/sources/decision-sources.tsx`, `updates-list.tsx` |
+| `/workspace/:id/decisions/:decision` (`new` for a fresh one; `?review=<evidence>` opens the guided review of an update; `?run=<run>` shows that saved run first; `new?reuse=<decision>&run=<run>` starts from a saved run) | The decision workspace: workflow bar (Draft → Preview → Saved), the **Source updates** card or the guided **Review impact** panel, chat, context rail (Brief · Evidence · Updates, with **Source impact**), draft, review, preview, save, export, Add sources, team choice, outcome | `findDecision`, `listEvidence`, `listRuns`, `listUpdates`, `listSources`, `listSourceSets`, `workspaceHosts`, `listChoices`, `listOutcomes`, `getPreset`, `connectionList` | `frontend/decisions/decision-editor.tsx` (with `editor/*`) + `simulate-conversation.tsx` (with `chat/*`); `frontend/sources/decision-sources.tsx`, `updates-list.tsx` |
 | `/workspace/:id/sources` (`#<tab>` opens a tab; `?slack=<token>` loads a Slack import preview and opens Files) | Tabs: Updates (inbox) · Sources (cards, Add source, collections) · Files (import, evidence library) · Company context | `listUpdates`, `listSources`, `listSourceSets`, `getCompanyContext`, `workspaceHosts`, `listEvidence`, `listDecisions`, `connectionList` | `frontend/sources/*`, `frontend/evidence/evidence-import.tsx` |
 | `/workspace/:id/settings` | AI (provider and allowance, BYOK); members; connected services; exports; chart defaults | `aiStatus`, `workspaceAiAccess`, `connectionList`, members, `getPreset` | `frontend/workspaces/workspace-settings.tsx` |
 | `/reports/:run` | Read-only shared report for a saved run (per-run grants) | `findReport`, `reportView` | page file + `simulation-chart.tsx` |
@@ -59,7 +59,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `/api/workspaces/:id` | POST | `workspaceAction` | All workspace mutations; see the action table below |
 | `/api/workspaces/:id/chat` | POST | `simulateChat` | One conversation turn, streamed as NDJSON |
 | `/api/workspaces/:id/ai-status` | GET | `aiStatus` | Who provides AI and today’s remaining allowance |
-| `/api/demo/session` | POST | `startDemo` | Anonymous sample workspace and cookie |
+| `/api/demo/session` | POST | `startDemo` | Anonymous sample workspace and cookie. `{ "fresh": true }` (**Start a fresh sample**) deletes this browser’s sample workspace and opens a new one |
 | `/api/connect/:provider` | GET | `integrationCallback` | Slack, Linear and Notion OAuth callback |
 | `/api/slack` | POST | `handleSlack` | Slack message shortcut, "Import to Cookin’". Channel messages only: in a DM or group DM it opens a notice saying so |
 
@@ -76,13 +76,15 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `review-signal` | member | Marks an update reviewed, or attaches it to the draft (**Add as evidence**); headline-only items cannot be attached | `decision_signals`, `decisions` |
 | `review-impact` | member | **Review impact**: allows Cookin AI to read the update (not in demo), attaches it and adds it to the saved draft, in one transaction; refuses headline-only items | `evidence_versions` (`item.modelAllowed`), `decision_signals`, `decisions` |
 | `dismiss-update` | member | Dismisses a new or reviewed update for one decision; nothing else changes | `decision_signals` |
+| `restore-update` | member | **Restore**: a dismissed update becomes new again; nothing else changes | `decision_signals` |
 | `preview-source`, `save-source` | member | Previews and saves evidence from a file, text, web, Linear, Notion or Slack | `pending_actions`, `evidence_versions` |
 | `evidence-approval` | member | Toggles "Allow AI to read" on one evidence item | `evidence_versions` (`item.modelAllowed`) |
 | `evidence-permission` | member | Reads a source’s current "Allow AI to read" setting (latest live version; off if none), which an import preview starts from | `evidence_versions` (read) |
 | `detect-source` | member | Paste a link: works out the source type, feed URL, title, coverage and host status. Saves nothing | none |
 | `save-watch` | member | Creates or edits a source and its decision and collection links. Host rule: an admin admits a new host; editors use admitted, global or catalog hosts. A locator the workspace already follows is reused | `watches`, `watch_targets`, `source_set_watches`, `workspace_source_hosts` |
 | `follow-watch` | member | Links an existing source to a decision | `watch_targets` |
-| `refresh-watch` | member | **Check now**: refreshes a source inline in the request | `watches`, `evidence_versions`, `decision_signals` |
+| `refresh-watch` | member | **Check now** on a source card: refreshes a source inline in the request | `watches`, `evidence_versions`, `decision_signals` |
+| `check-sources` | member | **Check now** on a decision, and the first check after a decision follows a source: refreshes the sources this decision follows (or the given subset; at most 6, least recently checked first) and returns each result plus this decision’s updates from them | `watches`, `evidence_versions`, `decision_signals` |
 | `save-source-set`, `follow-source-set` | member | Creates or edits a collection or event; a decision follows one | `source_sets`, `source_set_watches`, `source_set_decisions` |
 | `add-catalog-bundle` | member | Adds a curated event bundle as an event collection of deduplicated sources | `watches`, `source_sets`, `source_set_watches`, `source_set_decisions` |
 | `save-context` | admin | Saves the company brief and instructions used by chat | `workspace_context` |
@@ -94,7 +96,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `preset` | admin | Default chart style | `chart_presets` |
 | `deliver` | member | Sends a report link (Slack, Linear, Notion) or an unpublished chart (Datawrapper) | `deliveries` |
 
-Demo workspaces allow only `save-preview`, `save-decision`, `choice`, `outcome`, `review-signal`, `review-impact`, `dismiss-update`, `save-source`, `refresh-watch` (the sample source only) and `preset`. These are capped at 100 writes per session (`demoWrites` in `workspace-actions.ts`), and every other action returns 403.
+Demo workspaces allow only `save-preview`, `save-decision`, `choice`, `outcome`, `review-signal`, `review-impact`, `dismiss-update`, `restore-update`, `save-source`, `refresh-watch` and `check-sources` (the sample source only) and `preset`. These are capped at 100 writes per session (`demoWrites` in `workspace-actions.ts`), and every other action returns 403.
 
 ## 4. Backend modules
 
@@ -103,10 +105,10 @@ Demo workspaces allow only `save-preview`, `save-decision`, `choice`, `outcome`,
 | `workspaces/workspace-access.ts` | Better Auth setup, `identity()`, `getWorkspace()` (membership join), `requireAdmin`, `verifyOrigin` |
 | `workspaces/page-access.ts` | Access gate for server pages |
 | `workspaces/workspace-actions.ts` | Validates and dispatches every workspace action |
-| `workspaces/demo-sessions.ts` | Anonymous sample workspaces, their cookie and write budget |
+| `workspaces/demo-sessions.ts` | Anonymous sample workspaces, their cookie and write budget; delivers the sample source’s update when a sample opens; **Start a fresh sample** |
 | `workspaces/validation-message.ts` | Turns schema errors into field names a person recognizes (“Option 2 · Low extra effect · …”) |
 | `decisions/decision-records.ts` | Decisions, runs (read only; `save-preview` writes them), choices, outcomes, chart preset reads |
-| `decisions/save-preview.ts` | Atomic, idempotent save of an exact preview (decision + run + follows + "Revised after" links) |
+| `decisions/save-preview.ts` | Atomic, idempotent save of an exact preview (decision + run + follows + "Revised after" links); returns the run’s `revisedAfter` evidence IDs |
 | `decisions/simulate-chat.ts` | One chat turn: model access → sources and company context → admission → provider call → validation → settlement |
 | `decisions/simulate-chat-prompt.ts` | Prompt version, structured-output schema, patch extraction |
 | `decisions/simulate-chat-draft.ts` | Applies validated model patches to the draft |
@@ -126,9 +128,9 @@ Demo workspaces allow only `save-preview`, `save-decision`, `choice`, `outcome`,
 | `sources/source-types.ts` | The `Watch` row type and the network context adapters receive |
 | `sources/source-detect.ts` | Paste-a-link detection |
 | `sources/source-library.ts` | Sources, collections, company context, per-workspace host admission and deduplication |
-| `sources/source-refresh.ts` | Lease claim, capture, enrichment, evidence storage, matching, health and backoff; due-source query |
+| `sources/source-refresh.ts` | Lease claim, capture, enrichment, evidence storage, matching, health and backoff; due-source query; `checkDecisionSources()` for a decision’s Check now and first check |
 | `sources/source-match.ts` | Topic and decision-keyword matching that records why an update matched |
-| `sources/update-inbox.ts` | Update listing, Review impact, Add as evidence, Dismiss, `resulting_run_id` linking |
+| `sources/update-inbox.ts` | Update listing, Review impact, Add as evidence, Dismiss, Restore, `resulting_run_id` linking and `runRevisions()` |
 | `sources/update-triage.ts` | Optional AI triage through the Phase 5 ledger (`COOKIN_SOURCE_TRIAGE=1`) |
 | `jobs/run-due-jobs.ts` | Scheduled pass: sweep → due refreshes (3 at a time) → optional triage |
 | `integrations/provider-connections.ts` | Encrypted credentials, single-use pending actions |
@@ -156,7 +158,9 @@ All UI is client or server React under `src/frontend/`. Pages in `src/app/` only
 | `marketing/hero-canvas.tsx` | The landing hero: real seeded draws (`drawEffects()` in `src/shared/simulation.ts`) fan out from today, settle into the medians, then drift through the remaining draws. Pauses off-screen; reduced motion renders the settled frame only |
 | `marketing/live-demo.tsx`, `range-chart.tsx` | Sliders move one option’s effect range and its chance of changing nothing; `simulate()` reruns with the sample seed and a lightweight SVG redraws the bands |
 | `marketing/product-mocks.tsx`, `reveal.tsx` | Static HTML pictures of chat, evidence, results and an update card; IntersectionObserver reveals |
-| `decisions/decision-editor.tsx` | Composition root of the decision page: wires chat, preview, save, Review impact and the panels |
+| `decisions/decision-editor.tsx` | Composition root of the decision page: wires chat, preview, save, Review impact, source checks and the panels |
+| `decisions/editor/source-impact.tsx` | **Source updates** card (new updates, updates not in a saved run yet, Check now, Add sources), the guided **Review impact** panel (attach → change assumptions → same-seed preview → save) and the **Source impact** history |
+| `decisions/editor/run-comparison.tsx` | Before → after for two versions: chance of hitting the target per option and the changed assumptions; used by the preview and the saved-run comparison |
 | `decisions/editor/use-decision-draft.ts` | Working draft, revision counter, staged follows, imported evidence, per-item AI permissions, `validated()` |
 | `decisions/editor/use-simulation-preview.ts` | Unsaved preview, its seed and request ID; a preview is current only while the draft object is unchanged |
 | `decisions/editor/use-saved-runs.ts` | Saved runs, the shown and compared run, the prior run a revision builds on |
@@ -173,7 +177,9 @@ All UI is client or server React under `src/frontend/`. Pages in `src/app/` only
 | `decisions/simulate-dialog.tsx`, `assumption-fields.tsx`, `forecast-basis.tsx` | The shared modal; low/likely/high/chance inputs; the supporting-records view behind each value |
 | `decisions/report-sharing.tsx` | Report links, deliveries and exports for a saved run |
 | `decisions/simulation-chart.tsx` | Vega-Lite chart and the result table with per-value explanations |
-| `sources/*`, `evidence/*`, `workspaces/*` | Sources page and dialogs, evidence import, settings, sign-in, guided demo |
+| `sources/update-card.tsx`, `updates-list.tsx` | One update and its stage (`updateStage()`: new, reviewed, in the draft, revised, dismissed) with its actions; the inbox grouped by stage |
+| `sources/decision-sources.tsx`, `source-check.tsx` | Add sources on a decision, with the first check right after a follow; the check result (items read, matches, why nothing matched) |
+| `sources/*`, `evidence/*`, `workspaces/*` | Sources page and dialogs, evidence import, settings (and **Start a fresh sample** in the sample’s navigation), sign-in, guided demo |
 
 ## 6. Database
 
@@ -243,7 +249,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | `source_set_watches` | `set_id`, `watch_id` | Sources in a collection |
 | `source_set_decisions` | `set_id`, `decision_id` | Decisions that follow a collection, including sources added to it later |
 | `effective_watch_targets` (view) | `watch_id`, `decision_id` | `watch_targets` ∪ set follows. Used by refresh, chat source selection and the Sources UI |
-| `decision_signals` (an **update**) | `decision_id`, `evidence_id`, `status` (new/reviewed/attached/dismissed), `reviewed_at` | Per-decision review queue. New and dismissed updates never enter that decision’s chat or a saved forecast |
+| `decision_signals` (an **update**) | `decision_id`, `evidence_id`, `status` (new/reviewed/attached/dismissed), `reviewed_at` | Per-decision review queue. New and dismissed updates never enter that decision’s chat or a saved forecast. **Restore** returns a dismissed update to new. The UI reads `attached` without `resulting_run_id` as “in the draft · not in a saved run yet” |
 | | `match_terms` | Topics and decision words the item matched ("why it matched") |
 | | `triage` | Optional AI note: relevance, ≤40-word note, option, direction, model |
 | | `resulting_run_id` | The first saved run that included this reviewed update ("Revised after"). Never overwritten |
@@ -290,7 +296,8 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 ### Add a source
 1. **Paste a link** posts `detect-source`. The server resolves YouTube handles and playlists to RSS, recognizes feeds and podcasts, follows `<link rel="alternate">`, or treats the URL as a page. It returns type, title, coverage, a preview and whether saving admits a new host. Nothing is written.
 2. **Follow source** posts `save-watch`. In one transaction: the host rule (an admin admits a new host in `workspace_source_hosts`; an editor needs an admitted, global or catalog host), deduplication by locator, then `watches`, `watch_targets` and `source_set_watches`.
-3. On an unsaved decision, the dialog stages `{ kind: 'new' | 'existing' | 'set' }` plans in the browser. `save-preview` applies them with the decision and run, under the same host rule.
+3. On a saved decision, the follow (`save-watch`, `follow-watch`, `follow-source-set` or `add-catalog-bundle`) is followed at once by `check-sources` for the sources just followed, so the dialog and the **Source updates** card show what was read and what matched, or why nothing matched.
+4. On an unsaved decision, the dialog stages `{ kind: 'new' | 'existing' | 'set' }` plans in the browser. `save-preview` applies them with the decision and run, under the same host rule.
 
 ### Scheduled refresh
 1. The Railway cron service runs `npm run jobs:run`. `runDueJobs()` sweeps, then selects up to 40 active, non-sample sources with `next_refresh_at <= now()` and no held lease.
@@ -298,16 +305,18 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 3. For each decision in `effective_watch_targets`, recent items that match its topics or words insert `decision_signals` (`new`, `match_terms`), ignoring duplicates.
 4. Health is written to `watches` (success fields, or `failure_count` and backoff). Optional triage writes `decision_signals.triage` and one `model_requests` row per call.
 
-**Check now** follows steps 2–4 inline for one source through `refresh-watch`.
+**Check now** follows steps 2–4 inline: for one source through `refresh-watch` (source card), or for a decision’s sources through `check-sources` (decision page). A source already captured before the decision followed it reaches the decision on that check.
+
+**The sample workspace.** `startDemo()` creates the sample decision, its saved run and a paused fictional source (kind `sample`), then runs `refreshWatch()` on that source once (no network: the sample adapter returns the fixed Fieldwork item). The update is therefore waiting on the decision page. `{ fresh: true }` deletes the browser’s previous sample workspace (cascade) before creating a new one, under the same capacity lock.
 
 ### Review impact → save ("Revised after")
-1. **Review impact** on an update posts `review-impact`. In one transaction: evidence `modelAllowed = true`, signal `attached`, evidence added to `decisions.draft.evidenceIds`. Headline-only items are refused.
-2. The browser restarts the draft from the latest saved run, with that run’s seed, and pre-fills a Thinking message. From the Sources page it navigates to `/decisions/:id?review=<evidence>`, which does the same.
-3. The user sends the message. Chat reads the update, because it is reviewed and allowed, together with the company context, and proposes assumption changes. **In the demo** (no model chat) the browser shows a prepared suggestion instead (`sampleAssessment()` in `src/shared/packaging-sample.ts`); **Load suggestions into draft** applies it.
-4. **Preview simulation** runs in the browser. **Save simulation** posts `save-preview`, which recomputes, appends a run and sets `decision_signals.resulting_run_id` for reviewed updates the run includes.
-5. The saved-run view lists those updates as **Revised after**.
+1. **Review impact** on an update (the **Source updates** card, the Updates rail or the Sources page) posts `review-impact`. In one transaction: evidence `modelAllowed = true` (not in the demo), signal `attached`, evidence added to `decisions.draft.evidenceIds`. Headline-only items are refused.
+2. The browser restarts the draft from the shown saved run (the latest by default), with that run’s seed, and opens the guided **Review impact** panel in place of the card. From the Sources page it navigates to `/decisions/:id?review=<evidence>`, which does the same.
+3. Change the assumptions. In a team workspace a Thinking message is pre-filled and the user sends it; chat reads the update (reviewed and allowed) with the company context and may propose changes. If it asks questions or changes nothing, the panel says to answer, edit the assumptions (**Edit assumptions**), or preview anyway. **In the demo** (no model chat) the browser shows a prepared suggestion (`sampleAssessment()` in `src/shared/packaging-sample.ts`); **Load suggestions into draft** applies it. The panel marks the step done once an assumption differs from the base run.
+4. **Preview simulation** runs in the browser. The preview card shows the before → after comparison with the base run (same seed) and which updates the save will record. **Save simulation** posts `save-preview`, which recomputes, appends a run, sets `decision_signals.resulting_run_id` for reviewed updates the run includes, and returns them as `revisedAfter`.
+5. The saved-run view lists those updates as **Revised after** and compares the run with its prior run. **Source impact** in the Updates rail lists every update that revised a run, with the change per option; **View run** (or `?run=` from the Sources page) shows that run.
 
-**Dismiss** posts `dismiss-update`. Only the signal’s status changes.
+**Close** hides the panel; the update stays in the draft and the card offers **Continue review**. **Dismiss** posts `dismiss-update` and **Restore** posts `restore-update`. Only the signal’s status changes.
 
 ### Share or export a saved run
 1. `grant` writes `report_access`. The report page rechecks the grant on every load.
@@ -324,7 +333,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | Job | Today |
 | --- | --- |
 | Scheduled pass: sweep (expired demos, expired tokens and evidence), due source refreshes, optional triage | `runDueJobs()` in `src/backend/jobs/run-due-jobs.ts`, run by `npm run jobs:run` (Railway cron service `cookin-jobs`, every 30 minutes) |
-| Manual **Check now** | Inline in the request (`refresh-watch`) |
+| Manual **Check now**, first check after a follow on a decision | Inline in the request (`refresh-watch`, `check-sources`) |
 
 Phase 7 removed the Netlify workers and scheduled function and retired the background estimate, so there is no other background work.
 

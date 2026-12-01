@@ -1,12 +1,12 @@
 # Source Monitoring
 
-Phase 4 · implemented November 27, 2026. A team follows the sources it trusts; new items become updates for the decisions they match; reviewing one can lead to a saved, revised simulation that remembers why it changed. [README](../README.md#deployment-and-verification) owns dated release and acceptance evidence. Tables, actions and click-to-database flows are in [architecture](architecture.md).
+Phase 4 · implemented November 27, 2026; the decision-page flow (Phase 8) on December 1, 2026. A team follows the sources it trusts; new items become updates for the decisions they match; reviewing one can lead to a saved, revised simulation that remembers why it changed. [README](../README.md#deployment-and-verification) owns dated release and acceptance evidence. Tables, actions and click-to-database flows are in [architecture](architecture.md).
 
 ## Product idea
 
 Custom feeds alone are not a moat: ChatGPT and Claude projects, Productboard Spark, Feedly and Gemini Notebook already follow sources and summarize them. Cookin’s bet is **decision memory**: which update changed which assumption, which saved run followed, and later what actually happened.
 
-**The loop:** source update → **Review impact** → an assumption change proposed in chat → a same-seed preview → a saved run marked **“Revised after: ⟨update⟩”**. The link is stored as `decision_signals.resulting_run_id`.
+**The loop:** source update → **Review impact** → an assumption change proposed in chat → a same-seed preview → a saved run marked **“Revised after: ⟨update⟩”**. The link is stored as `decision_signals.resulting_run_id`. Every step happens on the decision page; the Sources page is for managing sources, not a required stop.
 
 Whether teams return because Cookin explains *why their view of a decision changed* is still a pilot hypothesis.
 
@@ -26,7 +26,7 @@ Whether teams return because Cookin explains *why their view of a decision chang
 
 | Tab | Content |
 | --- | --- |
-| Updates | The inbox: new updates across decisions, then reviewed ones. Each card shows what changed, why it matched (matched words, or a labeled AI note), source, date, locator and coverage, and three actions: **Review impact**, **Add as evidence**, **Dismiss** |
+| Updates | The inbox across decisions, grouped by stage (`updateStage()` in `src/frontend/sources/update-card.tsx`): new; not in a saved run yet (attached to the draft, **Continue review**); revised a saved run (**View revised run** opens `?run=`); dismissed (**Restore**). Each card shows what changed, why it matched (matched words, or a labeled AI note), source, date, locator and coverage. New updates offer **Review impact**, **Add as evidence** and **Dismiss** |
 | Sources | Source cards and the **Add source** dialog; then collections and events |
 | Files | The existing file, text, web, Linear, Notion and Slack import, plus the evidence library |
 | Company context | Brief and instructions. Admins edit; editors read |
@@ -50,10 +50,13 @@ Whether teams return because Cookin explains *why their view of a decision chang
 
 The rules live in `src/shared/source-health.ts`.
 
-**Decision page.**
-- **+ → Add sources**: follow an existing source or collection, or add a new one. Before the first save the follows are staged in the browser and created by `save-preview`.
-- The **Updates** tab of the context rail (Brief · Evidence · Updates) lists this decision’s updates, with the same three actions. In the saved view the rail sits under the results.
-- The saved-run view shows **Revised after** for every update whose review led to that run.
+**Decision page** (`src/frontend/decisions/editor/source-impact.tsx`).
+- **Source updates** card under the workflow bar: up to three new updates with **Review impact** right there, updates not in a saved run yet (**Continue review**), the sources followed and their last check, and **Check now** (`check-sources`). A saved decision without sources shows **Add sources** instead.
+- **+ → Add sources** (or the card): follow an existing source or collection, or add a new one. On a saved decision the follow is checked right away and the dialog shows what each source read and how many items match this decision, or why nothing matched. Before the first save the follows are staged in the browser and created by `save-preview`; check them afterwards with **Check now**.
+- **Review impact** replaces the card with a guided panel: the update is attached → change the assumptions (Thinking chat, a manual edit, or the sample’s prepared suggestion) → preview with the saved run’s seed → save. If Thinking asks questions or changes nothing, the panel says what to do next, including previewing anyway. **Close** keeps the update in the draft.
+- The preview shows the before → after comparison (chance of hitting the target per option and the changed assumptions) and which updates saving will record.
+- The **Updates** tab of the context rail (Brief · Evidence · Updates) holds **Source impact** (which update revised which run, with the change per option and **View run**), the full inbox and the source list. In the saved view the rail sits under the results.
+- The saved-run view shows **Revised after** for every update whose review led to that run, and compares the run with its prior run.
 
 ## Coverage: what Cookin actually reads
 
@@ -124,11 +127,14 @@ Re-running a check, or overlapping runs, creates no duplicate evidence or signal
 
 | Action | Effect, in one transaction |
 | --- | --- |
-| `review-impact` | Sets the evidence’s `modelAllowed` (not in demo), marks the signal `attached` and adds the evidence to the decision’s saved draft. Refused for headline-only items. The browser then restarts the draft from the latest saved run with the same seed and pre-fills a Thinking message, which the user sends. The demo has no model chat: it shows a prepared suggestion (`sampleAssessment()`) to load into the draft. Either way the revised run is saved through `save-preview`, which records **Revised after** |
+| `review-impact` | Sets the evidence’s `modelAllowed` (not in demo), marks the signal `attached` and adds the evidence to the decision’s saved draft. Refused for headline-only items. The browser then restarts the draft from the shown saved run (the latest by default) with the same seed, opens the guided panel and pre-fills a Thinking message, which the user sends. The demo has no model chat: it shows a prepared suggestion (`sampleAssessment()`) to load into the draft. Either way the revised run is saved through `save-preview`, which records **Revised after** |
 | `review-signal` (`attached`) | **Add as evidence**: attaches without changing AI permission and without opening chat |
 | `dismiss-update` | Marks the signal `dismissed`. Nothing else changes. A dismissed update never reaches that decision’s chat, as an attachment or through its source |
+| `restore-update` | **Restore**: a dismissed update becomes `new` again. Nothing else changes |
 
-When `save-preview` saves a run for an existing decision, every `reviewed` or `attached` signal whose evidence the run includes and that has no `resulting_run_id` yet gets this run’s ID. Later runs never overwrite it. The saved-run view lists those updates as **Revised after**.
+When `save-preview` saves a run for an existing decision, every `reviewed` or `attached` signal whose evidence the run includes and that has no `resulting_run_id` yet gets this run’s ID, and the response lists them as `revisedAfter`. Later runs never overwrite it, so an update revises at most one run; once linked, its card offers **View revised run** instead of Review impact. The saved-run view lists those updates as **Revised after**.
+
+**The sample workspace.** Its fictional source (“Fieldwork release notes”, kind `sample`, paused) is checked once when the sample opens, so the update is waiting on the decision page; **Check now** re-reads it without duplicates. The browser keeps its sample for 24 hours. **Start a fresh sample** in the sample’s navigation deletes it and opens a clean one. The `/demo` walkthrough compares numbers in the browser only and sends people to the sample workspace for the saved revision.
 
 ## Collections, events and the catalog
 
@@ -181,7 +187,7 @@ COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres n
 
 **Where scheduled jobs run:** the Railway cron service `cookin-jobs` (same source, database and encryption variables by reference), start command `npm run jobs:run`, schedule `*/30 * * * *`. Created November 27; settings and run evidence are in the README.
 
-**Check now** (`refresh-watch`) runs the same `refreshWatch()` inline in the request, bounded by the source fetch timeouts. Phase 7 removed the legacy Netlify workers and their `AWL_API_KEY` / `COOKIN_JOB_ORIGIN` variables.
+**Check now** runs the same `refreshWatch()` inline in the request, bounded by the source fetch timeouts: `refresh-watch` for one source card, `check-sources` for the sources a decision follows (at most 6, least recently checked first, three at a time; one at a time under `COOKIN_LOCAL_DEV=1`). Phase 7 removed the legacy Netlify workers and their `AWL_API_KEY` / `COOKIN_JOB_ORIGIN` variables.
 
 ## Configuration
 

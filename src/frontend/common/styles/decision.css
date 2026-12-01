@@ -185,6 +185,7 @@
 .impact-steps li[aria-current] .impact-step-number { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .source-check { display: grid; gap: var(--space-1); padding: 12px var(--space-2); border-radius: var(--radius-s); background: var(--canvas); font-size: var(--text-s); overflow-wrap: anywhere; }
 .source-check ul { display: grid; gap: var(--space-half); margin: 0; padding-left: 18px; }
+.impact-history { gap: 12px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--hairline); }
 .impact-history .workspace-list small { color: var(--ink-2); }
 .revised-after { padding: 10px var(--space-2); border-left: 2px solid var(--data-1); border-radius: 0 var(--radius-s) var(--radius-s) 0; background: var(--canvas); font-size: var(--text-s); }
 .compare-list { display: grid; gap: var(--space-half); }

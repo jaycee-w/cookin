@@ -21,7 +21,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 
 ## Use the product
 
-The [landing page](https://app.usecookin.com) has a live demo: its sliders rerun the simulation in the browser. Sign in with Google, open or create a team workspace, and choose **New decision**. The fictional [guided demo](https://app.usecookin.com/demo) needs no sign-in and uses a guided flow, not a model.
+The [landing page](https://app.usecookin.com) has a live demo: its sliders rerun the simulation in the browser. Sign in with Google, open or create a team workspace, and choose **New decision**. The fictional [guided demo](https://app.usecookin.com/demo) needs no sign-in and uses a guided flow, not a model. Its walkthrough only compares numbers in the browser; **Open the sample workspace** runs the full loop, with the sample’s source update already waiting on the decision page (**Start a fresh sample** resets it).
 
 The decision page puts the chat on the left and the context rail on the right (**Brief · Evidence · Updates**; under the results once a run is saved). The workflow bar above them shows **Draft → Preview → Saved** and the one next action.
 
@@ -40,10 +40,11 @@ The decision page puts the chat on the left and the context rail on the right (*
 
    Recording the team’s choice and the outcome review are optional. **Reuse in a new decision** copies a saved draft with its options.
 
-**Follow sources.** Under **Sources**, or **+ → Add sources** in a decision:
+**Follow sources.** Under **Sources**, or **+ → Add sources** in a decision (also offered by the decision’s **Source updates** card):
 - Paste a link, or pick from the catalog: newsletters, podcasts, YouTube channels and conference bundles.
-- New items that match a decision appear under **Updates**.
-- **Review impact** attaches an update and prepares a Thinking message about it (the demo shows a prepared suggestion instead). A run saved after that review shows **Revised after: ⟨update⟩**. **Dismiss** changes nothing else.
+- On a saved decision, a new follow is checked right away and shows what matched, or why nothing did. **Check now** on the card checks the decision’s sources again.
+- New items that match a decision appear in its **Source updates** card, in the **Updates** rail and under **Sources → Updates**.
+- **Review impact** opens a guided path on the decision page: change the assumptions (a prepared Thinking message, or your own edit; the sample shows a prepared suggestion), preview with the saved run’s seed and a before → after comparison, then save. That run shows **Revised after: ⟨update⟩**, and **Source impact** lists which update revised which run. An update reviewed but not saved stays on the card as **Continue review**. **Dismiss** changes nothing else; **Restore** brings it back.
 - **Company context** (a brief and instructions) is included in chat as user-provided background.
 
 **Where AI comes from.**
@@ -75,7 +76,7 @@ COOKIN_SIMULATE_CHAT=1 npm run dev:local
 
 ```sh
 npm run check     # TypeScript
-npm test          # deterministic tests (102)
+npm test          # deterministic tests (106)
 npm run build     # production build
 npm run smoke     # HTTP regression; needs the local server and its disposable database
 COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres npm run jobs:run   # one scheduled pass
@@ -275,6 +276,10 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
     - `/sources?slack=…` opens **Files**, and `#context` still opens **Company context**;
     - a fictional pasted note imported with AI allowed, re-imported (the box starts ticked) and unticked, then previewed again (the box starts unticked) stays one library entry.
 - **`-r2`** (November 30): check, 102 tests, build and smoke against a fresh `COOKIN_LOCAL_DATABASE_DIR` pass.
+- **Phase 8** (December 1, branch `phase8-decision-flow`):
+  - check, 106 tests and build pass; `npm run smoke` passes against a fresh `COOKIN_LOCAL_DATABASE_DIR` (`.local/phase8-smoke-db`). The smoke test now checks that a new sample has its update waiting before any **Check now**, `check-sources` (decision- and workspace-scoped; the sample source only in a demo), `restore-update`, the `revisedAfter` returned by `save-preview`, and **Start a fresh sample** (the old sample workspace is deleted);
+  - browser, sample: `/demo` → **Review a market update** → **Open the sample workspace** → the Fieldwork update is on the decision page → **Review impact** → **Load suggestions into draft** → preview (Move to Enterprise 53% → 20%, the other options 0 pp with the same scenarios) → save → **Revised after**, the automatic comparison and **Source impact**. Also **Start a fresh sample** (a clean sample with its update), **Dismiss** → **Restore**, and **Review impact** → **Close** → **Continue review**;
+  - browser, team (local managed DeepSeek, new workspace “Phase 8 QA” with fictional sample evidence): first save → **Add sources** → SaaStr from the catalog → first check “10 items read (10 new) · 3 updates for this decision” → **Review impact** → the prepared Thinking message → one Thinking turn (13 s; allowance 39 → 38), which judged that the article did not justify changing an assumption → preview (“No assumption changed”) → save → **Revised after** and **Source impact**. **Sources → Updates → View revised run** opens that run (`?run=`); **Check now** on the card re-reads SaaStr without duplicates; no horizontal scroll at 375 px.
 
 **Not verified on the product domain:**
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.

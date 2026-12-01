@@ -133,7 +133,7 @@ export function ImpactHistory({ updates, runs, onViewRun }: { updates: Update[];
     return run ? [{ update, run, prior: runs.find(item => item.id === run.prior_run_id && item.result) }] : [];
   });
   if (!entries.length) return null;
-  return <section className="rail-section impact-history" aria-label="Source impact">
+  return <section className="stack impact-history" aria-label="Source impact">
     <h3>Source impact</h3>
     <ul className="workspace-list">{entries.map(({ update, run, prior }) => <li key={update.id}>
       <strong>{update.title}</strong>
