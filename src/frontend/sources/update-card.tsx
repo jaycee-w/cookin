@@ -21,6 +21,8 @@ const stageLabels = {
 
 export type UpdateActions = {
   onReviewImpact: (update: Update) => void;
+  /** An update already in the draft: reopen its review without attaching it again. */
+  onContinueReview: (update: Update) => void;
   onAddEvidence: (update: Update) => void;
   onDismiss: (update: Update) => void;
   onRestore: (update: Update) => void;
@@ -57,7 +59,8 @@ export function UpdateCard({ update, status, showDecision, busy, actions }: {
       {stage === 'revised' && <button type="button" className="button outline small" disabled={busy}
         onClick={() => actions.onViewRun(update)}>View revised run</button>}
       {!headlineOnly && stage !== 'revised' && stage !== 'dismissed' && <button type="button" className="button small primary" disabled={busy}
-        onClick={() => actions.onReviewImpact(update)}>{stage === 'pending' ? 'Continue review' : 'Review impact'}</button>}
+        onClick={() => stage === 'pending' ? actions.onContinueReview(update) : actions.onReviewImpact(update)}>
+        {stage === 'pending' ? 'Continue review' : 'Review impact'}</button>}
       {!headlineOnly && (stage === 'new' || stage === 'reviewed') && <button type="button" className="button outline small" disabled={busy} onClick={() => actions.onAddEvidence(update)}>Add as evidence</button>}
       {(status === 'new' || status === 'reviewed') && stage !== 'revised' && <button type="button" className="button quiet small" disabled={busy} onClick={() => actions.onDismiss(update)}>Dismiss</button>}
       {stage === 'dismissed' && <button type="button" className="button quiet small" disabled={busy} onClick={() => actions.onRestore(update)}>Restore</button>}

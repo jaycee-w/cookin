@@ -25,6 +25,6 @@ export function SourceCheckSummary({ check }: { check: DecisionCheck }) {
         : 'Another check of this source is running. Try again in a few minutes.'}</li>;
     })}</ul>
     {ready && !live.length && <p className="caption">{NO_MATCH}</p>}
-    {check.remaining > 0 && <p className="caption">{plural(check.remaining, 'more source')} will be checked on schedule.</p>}
+    {check.remaining > 0 && <p className="caption">{plural(check.remaining, 'more source')} not checked this time. Choose Check now again for the rest; active sources are also checked on their schedule.</p>}
   </div>;
 }

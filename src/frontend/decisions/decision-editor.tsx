@@ -205,25 +205,51 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
 
   /**
    * "Review impact": the server attaches the update and lets Cookin AI read it;
-   * here the draft restarts from the latest saved run (same seed) with the
-   * update attached, and a Thinking message is prepared for the user to send.
-   * Either way the next save goes through `save-preview`, which records the
-   * run as "Revised after" the update.
+   * here the draft restarts from the decision's latest saved run (same seed)
+   * with the update attached, and a Thinking message is prepared for the user
+   * to send. Either way the next save goes through `save-preview`, which
+   * records the run as "Revised after" the update.
    */
   async function reviewImpact(update: Update) {
     if (!savedId) return;
     await workspaceRequest(workspace, { action: 'review-impact', decision: savedId, evidence: update.id });
     setReviewing(update); setReviewReplied(false);
     router.refresh();
-    const base = run?.input ?? input;
+    // A revision builds on the latest run, even when an older one is on screen.
+    const latest = saved.completed[0];
+    const base = latest?.input ?? input;
     const candidate = { ...base, evidenceIds: [...new Set([...base.evidenceIds, update.id])] };
-    if (run) { previewSeed.current = Number(run.seed); setPrior(run.id); }
+    if (latest) { previewSeed.current = Number(latest.seed); setPrior(latest.id); }
     draft.setAnalysisPermissions(previous => ({ ...previous, [update.id]: !demo }));
     editDraft(candidate);
     if (demo) {
       // The sample has no model chat: it shows a prepared suggestion to load into the draft instead.
       setShowForm(true);
       setSuggestions(sampleAssessment(candidate, [update, ...draft.workspaceEvidence]));
+      return;
+    }
+    setChatPrefill(reviewPrefill(update));
+    openSimulate();
+  }
+
+  /**
+   * "Continue review" on an update already in the draft: reopens the guided
+   * panel without calling the server again, so the draft keeps its edits and
+   * the update keeps its current "Allow AI to read" setting.
+   */
+  function continueReview(update: Update) {
+    if (!savedId) return;
+    setReviewing(update); setReviewReplied(false);
+    if (!input.evidenceIds.includes(update.id)) toggleEvidence(update.id, true);
+    const latest = saved.completed[0];
+    const base = saved.liveRuns.find(item => item.id === prior && item.status === 'complete') ?? latest;
+    if (base) {
+      if (!prior) setPrior(base.id);
+      if (previewSeed.current === null) previewSeed.current = Number(base.seed);
+    }
+    if (demo) {
+      setShowForm(true);
+      if (!suggestions) setSuggestions(sampleAssessment(input, [update, ...draft.workspaceEvidence]));
       return;
     }
     setChatPrefill(reviewPrefill(update));
@@ -276,7 +302,8 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
       setSavedLinks(previous => ({ ...previous, ...Object.fromEntries(result.revisedAfter.map(id => [id, result.run.id])) }));
       setReviewing(undefined);
       setNotice(revised.length
-        ? 'Simulation saved and recorded as revised after ' + revised.map(update => '“' + update.title.replace(/[.!?]+$/, '') + '”').join(', ') + '. The comparison with the earlier run is below.'
+        ? 'Simulation saved and recorded as revised after ' + revised.map(update => '“' + update.title.replace(/[.!?]+$/, '') + '”').join(', ') + '.' +
+          (result.run.prior_run_id ? ' The comparison with the earlier run is below.' : '')
         : 'Simulation saved. Export it or continue chatting from this version.');
       router.refresh();
     } else router.replace(root + result.decisionId);
@@ -290,7 +317,7 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
 
   const updatesInbox = decision ? <>
     <ImpactHistory updates={updates} runs={saved.liveRuns} onViewRun={viewRevisedRun} />
-    <UpdatesList workspace={workspace} updates={updates} onReviewImpact={reviewImpact} onViewRun={viewRevisedRun}
+    <UpdatesList workspace={workspace} updates={updates} onReviewImpact={reviewImpact} onContinueReview={continueReview} onViewRun={viewRevisedRun}
       onAttached={update => toggleEvidence(update.id, true)} emptyText="No new updates for this decision." />
   </> : undefined;
   const rail = (wide: boolean) => <ContextRail tab={railTab} onTab={setRailTab} wide={wide} input={input} evidence={draft.attached} workspace={workspace}
@@ -308,7 +335,7 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
     {/* While a review is open, its panel carries the next action. */}
     <WorkflowBar stage={stage} started={Boolean(input.question.trim())} action={reviewing ? undefined : action} busy={busy} />
     {reviewing && savedId ? <ImpactReviewPanel update={reviewing} demo={demo} baseRun={compareWith} input={input}
-      chatPending={chatPending} replied={reviewReplied} suggestionsOpen={Boolean(suggestions)} ready={ready} gapCount={gaps.length} previewed={previewed} busy={busy}
+      chatPending={chatPending} replied={reviewReplied} inDraft={input.evidenceIds.includes(reviewing.id)} suggestionsOpen={Boolean(suggestions)} ready={ready} gapCount={gaps.length} previewed={previewed} busy={busy}
       onShowSuggestions={() => suggestions ? suggestionsPanel.current?.scrollIntoView({ block: 'start' })
         : setSuggestions(sampleAssessment(input, [reviewing, ...draft.workspaceEvidence]))}
       onChat={openSimulate} onEditAssumptions={() => setSurface('draft')} onReviewMissing={openReview}
@@ -317,7 +344,7 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
       : decision && <SourceUpdatesCard workspace={workspace} updates={updates} following={following} check={sourceCheck}
         checking={checkTask.busy} checkError={checkTask.error} onCheck={() => void checkTask.task(async () => { await checkSources(); })}
         onAddSources={() => setSurface('watch')}
-        onReviewImpact={reviewImpact} onAttached={update => toggleEvidence(update.id, true)} onViewRun={viewRevisedRun} onShowAll={showUpdates} />}
+        onReviewImpact={reviewImpact} onContinueReview={continueReview} onAttached={update => toggleEvidence(update.id, true)} onViewRun={viewRevisedRun} onShowAll={showUpdates} />}
     {samplePackaging && <details className="evidence-box"><summary>Try the full decision loop</summary>
       <ol>
         <li>Choose <strong>Review impact</strong> on the Fieldwork update under Source updates. Load the prepared suggestion, then preview and save. The new run is marked “Revised after” the update and compared with the original.</li>

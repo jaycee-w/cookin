@@ -48,7 +48,7 @@ export default async function SourcesPage({ params, searchParams }: {
         <h2>Updates</h2>
         <p className="caption">New items from your sources that match a decision. Review one to see whether an assumption should change.</p>
         <UpdatesList workspace={workspace.id} updates={updates} showDecision emptyText={workspace.demo
-          ? 'No new updates. The sample’s fictional source is checked only when you choose Check now on the Sources tab.'
+          ? 'No new updates. The sample’s fictional source was checked when the sample opened; choose Check now to read it again.'
           : 'No new updates. Active sources are checked on their daily or weekly schedule; paused ones only when you choose Check now.'} />
       </section> },
       { id: 'sources', label: 'Sources', count: sources.length, content: <SourceLibrary workspace={workspace.id} admin={admin} demo={workspace.demo}

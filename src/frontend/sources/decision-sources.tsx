@@ -89,7 +89,7 @@ export function DecisionSources({ workspace, admin, demo, connections, sources, 
     </form>}
     {notice && <p className="notice" role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
-    {checking.busy && <p className="caption" role="status">Checking for items that match this decision… A new feed can take up to half a minute.</p>}
+    {checking.busy && <p className="caption" role="status">Checking for items that match this decision… This can take up to a minute.</p>}
     {checking.error && <p className="error" role="alert">{checking.error}</p>}
     {check && <SourceCheckSummary check={check} />}
     {demo ? <p className="caption">The sample follows a fictional source. Sign in to follow live sources.</p>

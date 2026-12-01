@@ -30,7 +30,13 @@ async function deliverSampleUpdate(workspaceId: string) {
   const watch = await first<{ id: string }>(
     "SELECT id FROM watches WHERE workspace_id=$1 AND kind='sample' AND last_checked_at IS NULL LIMIT 1", [workspaceId],
   );
-  if (watch) await refreshWatch(watch.id, { workspace: workspaceId });
+  if (!watch) return;
+  try {
+    await refreshWatch(watch.id, { workspace: workspaceId });
+  } catch (error) {
+    // The sample still opens; Check now on the decision page delivers the update instead.
+    console.error('Could not check the sample source', error);
+  }
 }
 
 /**

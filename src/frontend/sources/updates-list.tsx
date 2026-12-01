@@ -12,10 +12,12 @@ import type { Update } from './source-types';
  * run; updates that revised a run and dismissed ones are folded below.
  * By default, Review impact opens the decision with a Thinking chat prepared.
  */
-export function UpdatesList({ workspace, updates, showDecision, onReviewImpact, onAttached, onViewRun, emptyText, compact }: {
+export function UpdatesList({ workspace, updates, showDecision, onReviewImpact, onContinueReview, onAttached, onViewRun, emptyText, compact }: {
   workspace: string; updates: Update[]; showDecision?: boolean;
   /** Decision page: attach locally and prepare the chat instead of navigating. */
   onReviewImpact?: (update: Update) => Promise<void>;
+  /** Decision page: reopen the review of an update already in the draft. */
+  onContinueReview?: (update: Update) => void;
   onAttached?: (update: Update) => void;
   /** Decision page: show the revised run instead of opening the decision. */
   onViewRun?: (update: Update) => void;
@@ -25,7 +27,13 @@ export function UpdatesList({ workspace, updates, showDecision, onReviewImpact, 
 }) {
   const router = useRouter();
   const { task, busy, error, notice, setNotice } = useTask();
-  const [statuses, setStatuses] = useState<Record<string, Update['status']>>({});
+  // Statuses changed here, until the server's list catches up. Any change in
+  // that list (this action's refresh, an action in another list on the page)
+  // drops them, so they can never mask a newer server state.
+  const basis = updates.map(update => update.decisionId + ':' + update.id + ':' + update.status + ':' + (update.resultingRunId ?? '')).join('|');
+  const [changed, setChanged] = useState<{ basis: string; statuses: Record<string, Update['status']> }>({ basis, statuses: {} });
+  if (changed.basis !== basis) setChanged({ basis, statuses: {} });
+  const statuses = changed.basis === basis ? changed.statuses : {};
   const key = (update: Update) => update.decisionId + ':' + update.id;
   const statusOf = (update: Update) => statuses[key(update)] ?? update.status;
   const stageOf = (update: Update) => updateStage(update, statusOf(update));
@@ -33,7 +41,9 @@ export function UpdatesList({ workspace, updates, showDecision, onReviewImpact, 
   const open = updates.filter(update => ['pending', 'reviewed'].includes(stageOf(update)));
   const revised = updates.filter(update => stageOf(update) === 'revised');
   const dismissed = updates.filter(update => stageOf(update) === 'dismissed');
-  const mark = (update: Update, status: Update['status']) => setStatuses(previous => ({ ...previous, [key(update)]: status }));
+  // Recorded against the list this action started from; if the list already moved on, it is ignored.
+  const mark = (update: Update, status: Update['status']) => setChanged(previous =>
+    previous.basis === basis ? { basis, statuses: { ...previous.statuses, [key(update)]: status } } : previous);
   const decisionPage = (update: Update) => '/workspace/' + workspace + '/decisions/' + update.decisionId;
 
   const actions: UpdateActions = {
@@ -42,6 +52,11 @@ export function UpdatesList({ workspace, updates, showDecision, onReviewImpact, 
       await workspaceRequest(workspace, { action: 'review-impact', decision: update.decisionId, evidence: update.id });
       router.push(decisionPage(update) + '?review=' + update.id);
     }),
+    // Already in the draft: no second review-impact, which would also reset "Allow AI to read".
+    onContinueReview: update => {
+      if (onContinueReview) onContinueReview(update);
+      else router.push(decisionPage(update) + '?review=' + update.id);
+    },
     onAddEvidence: update => void task(async () => {
       await workspaceRequest(workspace, { action: 'review-signal', decision: update.decisionId, evidence: update.id, status: 'attached' });
       mark(update, 'attached');

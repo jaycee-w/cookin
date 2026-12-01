@@ -311,12 +311,12 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 
 ### Review impact → save ("Revised after")
 1. **Review impact** on an update (the **Source updates** card, the Updates rail or the Sources page) posts `review-impact`. In one transaction: evidence `modelAllowed = true` (not in the demo), signal `attached`, evidence added to `decisions.draft.evidenceIds`. Headline-only items are refused.
-2. The browser restarts the draft from the shown saved run (the latest by default), with that run’s seed, and opens the guided **Review impact** panel in place of the card. From the Sources page it navigates to `/decisions/:id?review=<evidence>`, which does the same.
+2. The browser restarts the draft from the decision’s latest saved run (even when an older run is on screen), with that run’s seed, and opens the guided **Review impact** panel in place of the card. From the Sources page it navigates to `/decisions/:id?review=<evidence>`, which does the same.
 3. Change the assumptions. In a team workspace a Thinking message is pre-filled and the user sends it; chat reads the update (reviewed and allowed) with the company context and may propose changes. If it asks questions or changes nothing, the panel says to answer, edit the assumptions (**Edit assumptions**), or preview anyway. **In the demo** (no model chat) the browser shows a prepared suggestion (`sampleAssessment()` in `src/shared/packaging-sample.ts`); **Load suggestions into draft** applies it. The panel marks the step done once an assumption differs from the base run.
 4. **Preview simulation** runs in the browser. The preview card shows the before → after comparison with the base run (same seed) and which updates the save will record. **Save simulation** posts `save-preview`, which recomputes, appends a run, sets `decision_signals.resulting_run_id` for reviewed updates the run includes, and returns them as `revisedAfter`.
 5. The saved-run view lists those updates as **Revised after** and compares the run with its prior run. **Source impact** in the Updates rail lists every update that revised a run, with the change per option; **View run** (or `?run=` from the Sources page) shows that run.
 
-**Close** hides the panel; the update stays in the draft and the card offers **Continue review**. **Dismiss** posts `dismiss-update` and **Restore** posts `restore-update`. Only the signal’s status changes.
+**Close** hides the panel; the update stays in the draft and the card offers **Continue review**, which reopens the panel without posting `review-impact` again (the draft keeps its edits and the update its **Allow AI to read** setting; from the Sources page it opens `?review=`). **Dismiss** posts `dismiss-update` and **Restore** posts `restore-update`. Only the signal’s status changes.
 
 ### Share or export a saved run
 1. `grant` writes `report_access`. The report page rechecks the grant on every load.

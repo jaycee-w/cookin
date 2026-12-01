@@ -18,10 +18,11 @@ const CARD_LIMIT = 3;
  * impact right there, updates still waiting for a saved run, and Check now
  * for the sources this decision follows.
  */
-export function SourceUpdatesCard({ workspace, updates, following, check, checking, checkError, onCheck, onAddSources, onReviewImpact, onAttached, onViewRun, onShowAll }: {
+export function SourceUpdatesCard({ workspace, updates, following, check, checking, checkError, onCheck, onAddSources, onReviewImpact, onContinueReview, onAttached, onViewRun, onShowAll }: {
   workspace: string; updates: Update[]; following: Source[];
   check?: DecisionCheck; checking: boolean; checkError: string;
-  onCheck: () => void; onAddSources: () => void; onReviewImpact: (update: Update) => Promise<void>; onAttached: (update: Update) => void;
+  onCheck: () => void; onAddSources: () => void; onReviewImpact: (update: Update) => Promise<void>;
+  onContinueReview: (update: Update) => void; onAttached: (update: Update) => void;
   onViewRun: (update: Update) => void; onShowAll: () => void;
 }) {
   const fresh = updates.filter(update => update.status === 'new').length;
@@ -32,7 +33,9 @@ export function SourceUpdatesCard({ workspace, updates, following, check, checki
       <button type="button" className="button outline small" onClick={onAddSources}>Add sources</button>
     </div>
   </section>;
-  const lastChecked = following.map(source => source.last_checked_at).filter(Boolean).sort().at(-1);
+  // Dates arrive as Date objects; compare times, not their string forms.
+  const checkedTimes = following.flatMap(source => source.last_checked_at ? [new Date(source.last_checked_at).getTime()] : []);
+  const lastChecked = checkedTimes.length ? new Date(Math.max(...checkedTimes)) : undefined;
   return <section className="panel stack source-updates" aria-label="Source updates">
     <div className="section-heading">
       <h2>Source updates{fresh ? <span className="tab-count">{fresh}</span> : null}</h2>
@@ -47,7 +50,7 @@ export function SourceUpdatesCard({ workspace, updates, following, check, checki
       : 'Updates matched to this decision'}.{fresh ? ' Review an update to see whether an assumption should change.' : ''}</p>
     {checkError && <p className="error" role="alert">{checkError}</p>}
     {check && <SourceCheckSummary check={check} />}
-    {updates.length > 0 && <UpdatesList workspace={workspace} updates={updates} onReviewImpact={onReviewImpact} onAttached={onAttached}
+    {updates.length > 0 && <UpdatesList workspace={workspace} updates={updates} onReviewImpact={onReviewImpact} onContinueReview={onContinueReview} onAttached={onAttached}
       onViewRun={onViewRun} emptyText="No new updates for this decision." compact={{ limit: CARD_LIMIT, onShowAll }} />}
   </section>;
 }
@@ -60,11 +63,13 @@ type Step = { label: string; state: 'done' | 'current' | 'todo'; detail: ReactNo
  * edit in a team workspace) → preview with the saved run's seed → save, which
  * records the run as "Revised after" the update.
  */
-export function ImpactReviewPanel({ update, demo, baseRun, input, chatPending, replied, suggestionsOpen, ready, gapCount, previewed, busy,
+export function ImpactReviewPanel({ update, demo, baseRun, input, chatPending, replied, inDraft, suggestionsOpen, ready, gapCount, previewed, busy,
   onShowSuggestions, onChat, onEditAssumptions, onReviewMissing, onPreview, onSave, onClose }: {
   update: Update; demo: boolean; baseRun?: Run; input: DecisionInput;
   /** Cookin’ answered in chat since this review started. */
   replied: boolean;
+  /** The update is still attached to the draft, so saving records the run as "Revised after" it. */
+  inDraft: boolean;
   chatPending: boolean; suggestionsOpen: boolean; ready: boolean; gapCount: number; previewed: boolean; busy: boolean;
   onShowSuggestions: () => void; onChat: () => void; onEditAssumptions: () => void; onReviewMissing: () => void;
   onPreview: () => void; onSave: () => void; onClose: () => void;
@@ -101,7 +106,9 @@ export function ImpactReviewPanel({ update, demo, baseRun, input, chatPending, r
   const save: Step = {
     label: 'Save the revised run', state: previewed ? 'current' : 'todo',
     detail: <>
-      <p className="caption">Saving records the run as “Revised after” this update{baseRun ? ', with the earlier run kept unchanged for comparison' : ''}.</p>
+      <p className={inDraft ? 'caption' : 'warning'}>{inDraft
+        ? 'Saving records the run as “Revised after” this update' + (baseRun ? ', with the earlier run kept unchanged for comparison.' : '.')
+        : 'This update is no longer in the draft, so saving will not record it. Attach it again under Evidence, or close the review.'}</p>
       {previewed && <div className="actions"><button type="button" className="button primary small" disabled={busy || chatPending} onClick={onSave}>Save simulation</button></div>}
     </>,
   };
