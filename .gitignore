@@ -6,6 +6,8 @@ node_modules/
 .npm-cache/
 .env*
 !.env.example
+# OAuth client secrets downloaded from provider consoles (the repository is public)
+client_secret*.json
 *.tsbuildinfo
 next-env.d.ts
 

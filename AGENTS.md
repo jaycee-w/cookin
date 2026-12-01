@@ -35,7 +35,11 @@ npm run smoke   # against the local server and its disposable database only
 - The folder is synced by OneDrive. If commands stall, check for cloud-only files with `find node_modules -flags +dataless`; reinstalling dependencies with `npm ci` fixes it. OneDrive can also restore old file versions and leave `<name>-<computer name>.<ext>` conflict copies (November 30: 16 files and `node_modules` were reverted to Phase 3). Before testing or deploying, run `git status`. If tracked files changed that nobody edited, compare them with git history, and confirm with the user before restoring.
 - The preview tool's `cookin-app` entry runs the dev server above on port 3000 with `.local/dev-db`. It is defined in `.claude/launch.json` here and in the parent `CS177-Cookin/` folder, and a session uses the file in the folder it was opened in. For `npm run smoke`, start the server from the shell on a disposable database (`COOKIN_LOCAL_DATABASE_DIR=.local/smoke-db`) after stopping the preview.
 - Live model evaluations bill a provider account; use fictional or approved public material only.
-- `Cookin/` is a local git repository: one branch per phase, committed at phase milestones and merged to `main` after acceptance (user-approved workflow). There is no remote; never push.
+- `Cookin/` is a git repository: one branch per phase, committed at phase milestones and merged to `main` after acceptance (user-approved workflow).
+  - Its remote `origin` is the **public** GitHub repository `jaycee-w/cookin`.
+  - There, `main` is protected: a pull request with one approval, no force push, no deletion. The owner can bypass it.
+  - Push `main` only when the user asks, and never force-push.
+  - Before each push, check that nothing private is tracked: no `.env*` file other than `.env.example`, nothing under `.local/`, no `client_secret*`, no real customer data.
 
 ## Code and release boundaries
 

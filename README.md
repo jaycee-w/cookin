@@ -147,16 +147,18 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
    A build that succeeded, or a dashboard that shows success, is not proof that the release is live.
 5. A rollback reuses an earlier healthy deployment. Never drop data or rotate keys to roll back.
 
-`Cookin/` is a local git repository (since November 27): one branch per phase, merged to `main` after acceptance. There is no remote.
+`Cookin/` is a git repository (since November 27): one branch per phase, merged to `main` after acceptance. Since November 30 its remote `origin` is the public GitHub repository [jaycee-w/cookin](https://github.com/jaycee-w/cookin).
+- `main` there is protected: a pull request with one approval, no force push, no deletion. The owner can bypass it.
+- `main` is pushed only on the owner’s request, after checking that no private file is tracked (AGENTS.md lists them).
 
 ## Deployment and verification
 
-**Live (checked November 30, 2026, 16:50 PST):**
+**Live (checked November 30, 2026, 19:07 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
-| `cookin-app` | `78ef216d-1eb4-4827-9b0b-baf208e43e33`, November 30, 16:46 PST | Release `phase7-2026-11-30` (`main` at `9b34957`), prompt `simulate-chat-33`. The `sourceSha256` `1a3921e1…7555` at the product domain matches the local marker; `/` and `/demo` return 200 |
-| `cookin-jobs` | `c9b43569-2434-45e1-a607-dc90d84fc128`, November 30, 16:46 PST | The same source (`main` at `9b34957`). Its 17:02 PST run exited cleanly (`due=0 failed=0`) |
+| `cookin-app` | `fd5103b6-80db-4833-a60e-6b3431b1792f`, November 30, 19:05 PST | Release `phase7-2026-11-30-r2` (`main` at `901bced`), prompt `simulate-chat-33`. The `sourceSha256` `3c90edce…cf8c` at the product domain matches the local marker; `/` and `/demo` return 200, and a signed-in Sources page loads |
+| `cookin-jobs` | `6d345cd8-8e84-487b-b459-719f7c52da74`, November 30, 19:05 PST | The same source (`main` at `901bced`). Its 19:30 PST run exited cleanly (`due=0 failed=0`) |
 
 **Releases.** Each is a superset of the one before.
 - **`phase3-2026-11-27-r2`.** A PostgreSQL export was taken before it. No restore drill has been performed.
@@ -272,6 +274,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - browser:
     - `/sources?slack=…` opens **Files**, and `#context` still opens **Company context**;
     - a fictional pasted note imported with AI allowed, re-imported (the box starts ticked) and unticked, then previewed again (the box starts unticked) stays one library entry.
+- **`-r2`** (November 30): check, 102 tests, build and smoke against a fresh `COOKIN_LOCAL_DATABASE_DIR` pass.
 
 **Not verified on the product domain:**
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.
