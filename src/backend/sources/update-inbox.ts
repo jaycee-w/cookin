@@ -124,6 +124,14 @@ export function dismissUpdate(workspace: string, decision: string, evidence: str
   });
 }
 
+/** Brings a dismissed update back to the inbox as new. Nothing else changes. */
+export function restoreUpdate(workspace: string, decision: string, evidence: string) {
+  return transaction(async client => {
+    await setStatus(client, workspace, decision, evidence, 'new', ['dismissed']);
+    return { ok: true };
+  });
+}
+
 /**
  * Decision memory: the first saved run that includes a reviewed update records
  * it as "Revised after". Later runs never overwrite the link.
@@ -135,4 +143,11 @@ export async function linkResultingRun(client: PoolClient, decision: string, run
     "AND status IN ('reviewed','attached') AND resulting_run_id IS NULL",
     [decision, run, evidenceIds],
   );
+}
+
+/** The updates a saved run is recorded as "Revised after" (evidence IDs). */
+export async function runRevisions(client: PoolClient, run: string) {
+  return (await client.query<{ evidence_id: string }>(
+    'SELECT evidence_id FROM decision_signals WHERE resulting_run_id=$1 ORDER BY created_at', [run],
+  )).rows.map(row => row.evidence_id);
 }

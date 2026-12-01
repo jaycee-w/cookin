@@ -167,6 +167,25 @@
 .chart-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); color: var(--ink-2); font-size: var(--text-s); }
 .chart-meta strong { color: var(--ink); font-family: var(--font-mono); font-weight: 500; font-size: var(--text-xs); }
 .chart-meta span { width: 1px; height: 12px; background: var(--hairline-strong); align-self: center; }
+/* Source updates on a decision and the guided Review impact path */
+.source-updates h2, .impact-review h2 { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-l); }
+.impact-review { border-left: 2px solid var(--data-1); }
+.source-updates-empty { padding-block: var(--space-2); }
+.source-updates-empty .caption { flex: 1 1 320px; }
+.impact-steps { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.impact-steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; }
+.impact-steps li > div { display: grid; gap: 6px; min-width: 0; }
+.impact-steps strong { font-weight: 500; }
+.impact-steps li[data-state="todo"] strong { color: var(--ink-3); }
+.impact-step-number {
+  display: inline-grid; place-items: center; width: 24px; height: 24px;
+  border: 1px solid var(--hairline-strong); border-radius: 50%; color: var(--ink-3); font: 500 12px/1 var(--font-mono);
+}
+.impact-steps li[data-state="done"] .impact-step-number { background: var(--ink-2); border-color: var(--ink-2); color: var(--surface); }
+.impact-steps li[aria-current] .impact-step-number { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.source-check { display: grid; gap: var(--space-1); padding: 12px var(--space-2); border-radius: var(--radius-s); background: var(--canvas); font-size: var(--text-s); overflow-wrap: anywhere; }
+.source-check ul { display: grid; gap: var(--space-half); margin: 0; padding-left: 18px; }
+.impact-history .workspace-list small { color: var(--ink-2); }
 .revised-after { padding: 10px var(--space-2); border-left: 2px solid var(--data-1); border-radius: 0 var(--radius-s) var(--radius-s) 0; background: var(--canvas); font-size: var(--text-s); }
 .compare-list { display: grid; gap: var(--space-half); }
 .compare-list p { font-family: var(--font-mono); font-size: var(--text-xs); }

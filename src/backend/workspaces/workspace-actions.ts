@@ -14,8 +14,8 @@ import { privateModelEnabled } from '../decisions/model-assessment';
 import { deliver, grantAccess, grants, savePreset } from '../decisions/saved-reports';
 import { detectSource } from '../sources/source-detect';
 import { addCatalogBundle, followSet, followSource, saveCompanyContext, saveSource, saveSourceSet, workspaceHosts, type LibraryActor } from '../sources/source-library';
-import { refreshWatch } from '../sources/source-refresh';
-import { dismissUpdate, reviewImpact, reviewUpdate } from '../sources/update-inbox';
+import { checkDecisionSources, refreshWatch } from '../sources/source-refresh';
+import { dismissUpdate, restoreUpdate, reviewImpact, reviewUpdate } from '../sources/update-inbox';
 import { savePreview, savePreviewInput } from '../decisions/save-preview';
 
 const email = z.email().transform(value => value.toLowerCase());
@@ -29,6 +29,7 @@ const actionSchema = z.discriminatedUnion('action', [
   xAction('review-signal', { decision: id, evidence: id, status: z.enum(['reviewed', 'attached']) }),
   xAction('review-impact', { decision: id, evidence: id }),
   xAction('dismiss-update', { decision: id, evidence: id }),
+  xAction('restore-update', { decision: id, evidence: id }),
   xAction('preview-source', { provider: z.enum(['web', 'linear', 'notion', 'slack']), locator: z.string().trim().min(1).max(700), connection: id.optional() }),
   xAction('evidence-approval', { id, allowed: z.boolean() }),
   xAction('evidence-permission', { sourceKey: z.string().min(1).max(700) }),
@@ -37,6 +38,7 @@ const actionSchema = z.discriminatedUnion('action', [
   xAction('save-watch', { input: watchInput, id: id.optional() }),
   xAction('follow-watch', { id, decision: id }),
   xAction('refresh-watch', { id }),
+  xAction('check-sources', { decision: id, ids: z.array(id).max(40).optional() }),
   xAction('save-source-set', { input: sourceSetInput, id: id.optional() }),
   xAction('follow-source-set', { id, decision: id }),
   xAction('add-catalog-bundle', {
@@ -62,7 +64,8 @@ const actionSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
-const demoWrites = new Set(['save-decision', 'choice', 'outcome', 'review-signal', 'review-impact', 'dismiss-update', 'save-source', 'refresh-watch', 'preset']);
+const demoWrites = new Set(['save-decision', 'choice', 'outcome', 'review-signal', 'review-impact', 'dismiss-update', 'restore-update',
+  'save-source', 'refresh-watch', 'check-sources', 'preset']);
 
 export async function createWorkspace(user: Identity, raw: unknown) {
   const input = z.object({ name: z.string().trim().min(2).max(80), sample: z.boolean().optional() }).parse(raw);
@@ -100,6 +103,7 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
     case 'review-signal': return reviewUpdate(ws, action.decision, action.evidence, action.status);
     case 'review-impact': return reviewImpact(workspace, action.decision, action.evidence);
     case 'dismiss-update': return dismissUpdate(ws, action.decision, action.evidence);
+    case 'restore-update': return restoreUpdate(ws, action.decision, action.evidence);
     case 'preview-source': {
       if (action.provider === 'slack') {
         const found = await first<{ payload: unknown }>('SELECT payload FROM pending_actions WHERE token_hash=$1 AND workspace_id=$2 AND kind=\'slack-import\' AND expires_at>now()',
@@ -170,6 +174,9 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
       await refreshWatch(action.id, { workspace: ws });
       return { ok: true };
     }
+    case 'check-sources':
+      // A decision page check: the sources this decision follows, inline like Check now.
+      return checkDecisionSources(workspace, action.decision, action.ids);
     case 'save-source-set':
       return transaction(client => saveSourceSet(client, actor, action.input, action.id));
     case 'follow-source-set':

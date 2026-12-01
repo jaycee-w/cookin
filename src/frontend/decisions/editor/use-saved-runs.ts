@@ -8,14 +8,16 @@ import type { Run } from '@/backend/decisions/decision-records';
  * compared with, and the prior run a revision builds on. Only complete runs
  * are shown; other statuses exist only on historical rows.
  */
-export function useSavedRuns({ runs, reviewing }: {
+export function useSavedRuns({ runs, reviewing, initialRun }: {
   runs: Run[];
   /** Opened from "Review impact": the next save revises the latest run. */
   reviewing: boolean;
+  /** A run to show first (a "View revised run" link); defaults to the latest. */
+  initialRun?: string;
 }) {
   const latestRun = runs.find(item => item.status === 'complete');
   const [liveRuns, setRuns] = useState(runs);
-  const [runId, setRunId] = useState(latestRun?.id ?? '');
+  const [runId, setRunId] = useState(() => runs.some(item => item.id === initialRun && item.status === 'complete') ? initialRun! : latestRun?.id ?? '');
   const [prior, setPrior] = useState(reviewing ? latestRun?.id ?? '' : '');
   const [compareId, setCompareId] = useState<string>();
 

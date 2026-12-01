@@ -9,12 +9,9 @@
  */
 import { rows } from '../infrastructure/postgres';
 import type { PageFetcher } from '../infrastructure/source-network';
-import { dueWatches, refreshWatch, type RefreshResult } from '../sources/source-refresh';
+import { dueWatches, inBatches, refreshConcurrency, refreshWatch, type RefreshResult } from '../sources/source-refresh';
 import { triageNewUpdates } from '../sources/update-triage';
 import { deleteExpiredDemos } from '../workspaces/demo-sessions';
-
-/** PGlite (local development) serves one database session, so run refreshes one at a time there. */
-const concurrency = () => process.env.COOKIN_LOCAL_DEV === '1' ? 1 : 3;
 
 export async function sweep() {
   await deleteExpiredDemos();
@@ -27,20 +24,10 @@ export async function sweep() {
   return { expiredTokens: tokens.length, expiredEvidence: evidence.length };
 }
 
-/** Runs `task` over `items` with at most `limit` in flight. */
-async function inBatches<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>) {
-  const results: R[] = [];
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) results.push(await task(items[next++]));
-  }));
-  return results;
-}
-
 export async function runDueJobs(options: { fetchPage?: PageFetcher; limit?: number } = {}) {
   const swept = await sweep();
   const due = await dueWatches(options.limit ?? 40);
-  const results = await inBatches(due, concurrency(), watch => refreshWatch(watch.id, { fetchPage: options.fetchPage }));
+  const results = await inBatches(due, refreshConcurrency(), watch => refreshWatch(watch.id, { fetchPage: options.fetchPage }));
   const count = (status: RefreshResult['status']) => results.filter(result => result.status === status).length;
   const triaged = await triageNewUpdates();
   return {

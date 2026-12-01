@@ -7,7 +7,7 @@ import type { Choice, Decision, Outcome, Run } from '@/backend/decisions/decisio
 import type { Connection } from '@/backend/integrations/provider-connections';
 import { workspaceRequest, useTask } from '@/frontend/common/workspace-client';
 import { aiStatusLine, useAiStatus } from '@/frontend/common/use-ai-status';
-import type { Source, SourceSet, Update } from '@/frontend/sources/source-types';
+import type { DecisionCheck, Source, SourceSet, Update } from '@/frontend/sources/source-types';
 import { UpdatesList } from '@/frontend/sources/updates-list';
 import type { Assessment, ChartPreset, DecisionInput, Evidence } from '@/shared/decision-schema';
 import { sampleAssessment, sampleDecision, sampleObservedValue, sampleOutcomeEvidence, withSuggestedAssumptions } from '@/shared/packaging-sample';
@@ -21,6 +21,7 @@ import { DraftDialog, EvidenceDialog, ReviewDialog, SourcesDialog } from './edit
 import { PreviewPanel } from './editor/preview-panel';
 import { ReviewSuggestions } from './editor/review-suggestions';
 import { SavedRunPanel } from './editor/saved-run-panel';
+import { ImpactHistory, ImpactReviewPanel, SourceUpdatesCard } from './editor/source-impact';
 import { TeamOutcomePanel } from './editor/team-outcome-panel';
 import { useDecisionDraft } from './editor/use-decision-draft';
 import { useSavedRuns } from './editor/use-saved-runs';
@@ -43,7 +44,7 @@ type Surface = 'draft' | 'review' | 'evidence' | 'watch';
  * Review impact) and lays out the panels: workflow bar, chat with the context
  * rail, the results card, export and the optional team outcome.
  */
-export function DecisionEditor({ header, workspace, decision, basedOn, draft: initialDraft, runs, updates, outcomes, choices, evidence, preset, connections, demo, sources, sets, reviewUpdate, hosts, admin, chatEnabled, datawrapperApproved }: {
+export function DecisionEditor({ header, workspace, decision, basedOn, draft: initialDraft, runs, updates: serverUpdates, outcomes, choices, evidence, preset, connections, demo, sources, sets, reviewUpdate, initialRun, hosts, admin, chatEnabled, datawrapperApproved }: {
   /** Title and back link, rendered beside the decision tools. */
   header: ReactNode;
   workspace: string; decision: Decision | null; basedOn?: string; draft: DecisionInput;
@@ -52,6 +53,8 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
   demo: boolean; sources: Source[]; sets: SourceSet[];
   /** Evidence ID of an update opened from "Review impact" on the Sources page. */
   reviewUpdate?: string;
+  /** A saved run to show first ("View revised run" on the Sources page). */
+  initialRun?: string;
   hosts: string[]; admin: boolean; chatEnabled: boolean; datawrapperApproved: boolean;
 }) {
   const root = '/workspace/' + workspace + '/decisions/';
@@ -59,11 +62,14 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
   const savedId = decision?.id;
   const { task, busy, error, notice, setNotice } = useTask();
   const { status: aiStatus, refresh: refreshAiStatus } = useAiStatus(workspace, chatEnabled);
-  const openedUpdate = reviewUpdate ? updates.find(update => update.id === reviewUpdate) : undefined;
+  const openedUpdate = reviewUpdate ? serverUpdates.find(update => update.id === reviewUpdate) : undefined;
+  // "Revised after" links confirmed by a save in this tab, until `router.refresh()` brings the server's.
+  const [savedLinks, setSavedLinks] = useState<Record<string, string>>({});
+  const updates = serverUpdates.map(update => update.resultingRunId || !savedLinks[update.id] ? update : { ...update, resultingRunId: savedLinks[update.id] });
 
   const draft = useDecisionDraft({ draft: initialDraft, chatEnabled, evidence, updates });
   const { input, editDraft, toggleEvidence, validated, stagedWatches } = draft;
-  const saved = useSavedRuns({ runs, reviewing: Boolean(openedUpdate) });
+  const saved = useSavedRuns({ runs, reviewing: Boolean(openedUpdate), initialRun });
   const { run, prior, setPrior } = saved;
 
   const [chatPending, setChatPending] = useState(false);
@@ -74,6 +80,11 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
   // The demo's prepared suggestion after "Review impact" (here or on the Sources page), until it is loaded or dismissed.
   const [suggestions, setSuggestions] = useState<Assessment | null>(() =>
     demo && openedUpdate ? sampleAssessment(initialDraft, [openedUpdate, ...evidence]) : null);
+  // The update whose Review impact is in progress: the guided path until the revised run is saved or the panel closed.
+  const [reviewing, setReviewing] = useState<Update | undefined>(openedUpdate?.resultingRunId ? undefined : openedUpdate);
+  const [reviewReplied, setReviewReplied] = useState(false);
+  const [sourceCheck, setSourceCheck] = useState<DecisionCheck>();
+  const checkTask = useTask();
   const [sharingOpen, setSharingOpen] = useState(false);
   const [showForm, setShowForm] = useState(!saved.runId || Boolean(openedUpdate));
   const [chartMode, setChartMode] = useState(preset.view);
@@ -85,6 +96,7 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
   const suggestionsPanel = useRef<HTMLElement>(null);
   const focusForecast = useRef(false);
   const focusSimulate = useRef(false);
+  const focusRun = useRef(false);
 
   const gaps = simulationGaps(input);
   const ready = gaps.length === 0;
@@ -104,6 +116,10 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
   const chatContext = JSON.stringify([[...input.evidenceIds].sort(), chatWatchIds]);
   const newUpdates = updates.filter(update => update.status === 'new').length;
   const revisedAfter = updates.filter(update => run && update.resultingRunId === run.id);
+  // The saved run a new preview revises, and the reviewed updates that saving it will record (as `linkResultingRun` does).
+  const compareWith = saved.liveRuns.find(item => item.id === prior && item.status === 'complete' && item.result);
+  const revising = savedId && forecast ? updates.filter(update => !update.resultingRunId && forecast.input.evidenceIds.includes(update.id) &&
+    (update.status === 'attached' || update.status === 'reviewed' || update.id === reviewing?.id)) : [];
   const samplePackaging = demo && initialDraft.options.some(option => option.id === sampleDecision.options[1].id);
   const billingClose = samplePackaging ? evidence.find(item => item.sourceKey === sampleOutcomeEvidence.sourceKey) : undefined;
   const isReviewed = confirmedDraft === input;
@@ -125,6 +141,13 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
   useEffect(() => {
     if (suggestions) { suggestionsPanel.current?.focus(); suggestionsPanel.current?.scrollIntoView({ block: 'start' }); }
   }, [suggestions]);
+
+  useEffect(() => {
+    if (!showForm && focusRun.current) {
+      focusRun.current = false;
+      document.getElementById('saved-run')?.scrollIntoView({ block: 'start' });
+    }
+  }, [showForm, saved.runId]);
 
   useEffect(() => {
     if (showForm && focusSimulate.current) {
@@ -158,6 +181,28 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
     document.getElementById('decision-context')?.scrollIntoView({ block: 'start' });
   }
 
+  /** Shows the saved run an update revised, compared with the run it replaced. */
+  function viewRevisedRun(update: Update) {
+    if (!update.resultingRunId || !saved.liveRuns.some(item => item.id === update.resultingRunId)) return;
+    if (!showForm && saved.runId === update.resultingRunId) {
+      document.getElementById('saved-run')?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    saved.setRunId(update.resultingRunId); saved.setCompareId(undefined);
+    setChoice(''); setSharingOpen(false);
+    focusRun.current = true;
+    setShowForm(false);
+  }
+
+  /** Checks this decision's sources now (all, or the ones just followed) and shows what matched. */
+  async function checkSources(watchIds?: string[]) {
+    if (!savedId) throw new Error('Save the decision before checking its sources.');
+    const result = await workspaceRequest<DecisionCheck>(workspace, { action: 'check-sources', decision: savedId, ids: watchIds });
+    setSourceCheck(result);
+    router.refresh();
+    return result;
+  }
+
   /**
    * "Review impact": the server attaches the update and lets Cookin AI read it;
    * here the draft restarts from the latest saved run (same seed) with the
@@ -168,6 +213,8 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
   async function reviewImpact(update: Update) {
     if (!savedId) return;
     await workspaceRequest(workspace, { action: 'review-impact', decision: savedId, evidence: update.id });
+    setReviewing(update); setReviewReplied(false);
+    router.refresh();
     const base = run?.input ?? input;
     const candidate = { ...base, evidenceIds: [...new Set([...base.evidenceIds, update.id])] };
     if (run) { previewSeed.current = Number(run.seed); setPrior(run.id); }
@@ -195,6 +242,7 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
       if (turn.revision !== draft.draftRevision.current) throw new Error('The draft or its sources changed while Cookin’ was replying. Retry to use the latest context.');
       if (turn.evidence?.length) draft.addImported(turn.evidence);
       if (turn.changed) editDraft(restoreChatDraft(turn.draft));
+      if (reviewing) setReviewReplied(true);
       return turn;
     } finally {
       setChatPending(false);
@@ -211,7 +259,7 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
 
   async function saveForecast() {
     if (!forecast || !previewed) throw new Error('Preview the latest simulation before saving.');
-    const result = await workspaceRequest<{ decisionId: string; run: Run }>(workspace, {
+    const result = await workspaceRequest<{ decisionId: string; run: Run; revisedAfter: string[] }>(workspace, {
       action: 'save-preview', requestId: forecast.requestId, input: forecast.input,
       engineVersion: forecast.engineVersion, seed: forecast.seed, basedOn: savedId ? undefined : basedOn,
       decision: savedId, prior: savedId ? prior || run?.id : undefined,
@@ -224,7 +272,12 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
       setSuggestions(null); setConfirmedDraft(undefined);
       preview.clear(); setShowForm(false);
       setChoice(result.run.input.options[0].id); draft.setStagedWatches([]);
-      setNotice('Simulation saved. Export it or continue chatting from this version.');
+      const revised = updates.filter(update => result.revisedAfter.includes(update.id));
+      setSavedLinks(previous => ({ ...previous, ...Object.fromEntries(result.revisedAfter.map(id => [id, result.run.id])) }));
+      setReviewing(undefined);
+      setNotice(revised.length
+        ? 'Simulation saved and recorded as revised after ' + revised.map(update => '“' + update.title.replace(/[.!?]+$/, '') + '”').join(', ') + '. The comparison with the earlier run is below.'
+        : 'Simulation saved. Export it or continue chatting from this version.');
       router.refresh();
     } else router.replace(root + result.decisionId);
   }
@@ -235,8 +288,11 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
     : stage === 'saved' ? { label: 'Export or share', onClick: () => setSharingOpen(true) }
     : undefined;
 
-  const updatesInbox = decision ? <UpdatesList workspace={workspace} updates={updates} onReviewImpact={reviewImpact}
-    onAttached={update => toggleEvidence(update.id, true)} emptyText="No new updates for this decision." /> : undefined;
+  const updatesInbox = decision ? <>
+    <ImpactHistory updates={updates} runs={saved.liveRuns} onViewRun={viewRevisedRun} />
+    <UpdatesList workspace={workspace} updates={updates} onReviewImpact={reviewImpact} onViewRun={viewRevisedRun}
+      onAttached={update => toggleEvidence(update.id, true)} emptyText="No new updates for this decision." />
+  </> : undefined;
   const rail = (wide: boolean) => <ContextRail tab={railTab} onTab={setRailTab} wide={wide} input={input} evidence={draft.attached} workspace={workspace}
     watches={following} pendingWatches={stagedWatches} newUpdates={newUpdates} updates={updatesInbox}
     onAttach={() => setSurface('evidence')} onFollow={() => setSurface('watch')} />;
@@ -249,12 +305,24 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
         <Link className="button quiet small" href={root + 'new?reuse=' + decision.id + (run?.status === 'complete' ? '&run=' + run.id : '')}>Reuse in a new decision</Link>
       </div>}
     </div>
-    <WorkflowBar stage={stage} started={Boolean(input.question.trim())} action={action} busy={busy} />
+    {/* While a review is open, its panel carries the next action. */}
+    <WorkflowBar stage={stage} started={Boolean(input.question.trim())} action={reviewing ? undefined : action} busy={busy} />
+    {reviewing && savedId ? <ImpactReviewPanel update={reviewing} demo={demo} baseRun={compareWith} input={input}
+      chatPending={chatPending} replied={reviewReplied} suggestionsOpen={Boolean(suggestions)} ready={ready} gapCount={gaps.length} previewed={previewed} busy={busy}
+      onShowSuggestions={() => suggestions ? suggestionsPanel.current?.scrollIntoView({ block: 'start' })
+        : setSuggestions(sampleAssessment(input, [reviewing, ...draft.workspaceEvidence]))}
+      onChat={openSimulate} onEditAssumptions={() => setSurface('draft')} onReviewMissing={openReview}
+      onPreview={() => void task(async () => openForecast())} onSave={() => void task(saveForecast)}
+      onClose={() => { setReviewing(undefined); setSuggestions(null); }} />
+      : decision && <SourceUpdatesCard workspace={workspace} updates={updates} following={following} check={sourceCheck}
+        checking={checkTask.busy} checkError={checkTask.error} onCheck={() => void checkTask.task(async () => { await checkSources(); })}
+        onAddSources={() => setSurface('watch')}
+        onReviewImpact={reviewImpact} onAttached={update => toggleEvidence(update.id, true)} onViewRun={viewRevisedRun} onShowAll={showUpdates} />}
     {samplePackaging && <details className="evidence-box"><summary>Try the full decision loop</summary>
       <ol>
-        <li>Open <Link href={'/workspace/' + workspace + '/sources#sources'}>Sources</Link> to preview a sample CSV or check the Fieldwork source.</li>
-        <li>Return to the decision and choose <strong>Review impact</strong> on the update. Load the sample suggestions into the draft, then preview and save a revised run to compare with the original.</li>
+        <li>Choose <strong>Review impact</strong> on the Fieldwork update under Source updates. Load the prepared suggestion, then preview and save. The new run is marked “Revised after” the update and compared with the original.</li>
         <li>Select a saved run and record the team decision. Use the sample billing close to compare an outcome with the original forecast, or log an interim result for the new run.</li>
+        <li>To start over, choose <strong>Start a fresh sample</strong> at the top of the page. <Link href={'/workspace/' + workspace + '/sources#files'}>Sources</Link> also previews a sample CSV.</li>
       </ol>
     </details>}
     {(error || notice) && <div className="stack">
@@ -279,7 +347,7 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
         draft.setPermission(item.id, allowed);
       })} />}
     {surface === 'watch' && <SourcesDialog workspace={workspace} admin={admin} demo={demo} connections={connections} sources={sources} sets={sets}
-      decision={savedId} metric={input.metric} staged={stagedWatches} onStage={draft.updateStagedWatches} onClose={closeSurface} />}
+      decision={savedId} metric={input.metric} staged={stagedWatches} onStage={draft.updateStagedWatches} onCheck={checkSources} onClose={closeSurface} />}
     {surface === 'draft' && <DraftDialog workspace={workspace} draft={draft} saved={Boolean(decision)} busy={busy} locked={chatPending} error={error}
       onClose={closeSurface} onReview={openReview} onSave={() => void task(async () => {
         await workspaceRequest(workspace, { action: 'save-decision', input: validated(), id: decision!.id });
@@ -292,7 +360,7 @@ export function DecisionEditor({ header, workspace, decision, basedOn, draft: in
       onConfirm={() => void task(async () => openForecast())} />}
 
     {forecast && previewed && showForm && <PreviewPanel panel={previewPanel} forecast={forecast} draft={input} preset={preset} evidence={draft.workspaceEvidence}
-      stagedCount={stagedWatches.length} busy={busy || chatPending} canSave={previewed}
+      stagedCount={stagedWatches.length} busy={busy || chatPending} canSave={previewed} compareWith={compareWith} revising={revising}
       onSave={() => void task(saveForecast)} onChat={openSimulate} onEdit={() => setSurface('draft')} onManageSources={() => setSurface('watch')} />}
 
     {run?.result && !showForm && <SavedRunPanel run={{ ...run, result: run.result }} runs={saved.liveRuns} comparison={saved.comparison} preset={preset}

@@ -29,6 +29,14 @@ export function WorkspaceNav({ id, name, demo }: { id: string; name: string; dem
       <div className="app-nav-end">
         {demo ? <>
           <span className="caption">Sample workspace · 24 hours</span>
+          <button type="button" className="button quiet small" disabled={busy} title="Discards this sample’s changes and opens a clean copy"
+            onClick={() => {
+              if (!window.confirm('Start a fresh sample? Your changes in this sample workspace will be deleted.')) return;
+              void task(async () => {
+                const { destination } = await requestJSON<{ destination: string }>('/api/demo/session', { fresh: true });
+                window.location.assign(destination);
+              });
+            }}>Start a fresh sample</button>
           <Link className="button outline small" href="/demo">Walkthrough</Link>
         </> : <>
           <Link className="icon-button" href="/workspace" aria-label="Switch workspace" title="Switch workspace"><Switch /></Link>

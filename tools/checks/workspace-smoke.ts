@@ -212,6 +212,7 @@ try {
   assert.equal(savedRevision.body.decisionId, savedPreview.body.decisionId);
   assert.equal(savedRevision.body.run.prior_run_id, savedPreview.body.run.id);
   assert.deepEqual(savedRevision.body.run.result, simulate(revisedInput, revisedPreview.seed));
+  assert.deepEqual(savedRevision.body.revisedAfter, []); // the new update is not in this run
   assert.deepEqual((await action(revisedPreview)).body, savedRevision.body);
   assert.equal((await action({ ...revisedPreview, decision: decision.id })).response.status, 409);
   assert.deepEqual((await database.query('SELECT result FROM runs WHERE id=$1', [savedPreview.body.run.id])).rows[0].result, savedPreview.body.run.result);
@@ -242,6 +243,19 @@ try {
   assert.equal((await action({ action: 'dismiss-update', ...update })).response.status, 200);
   assert.equal((await action({ action: 'dismiss-update', ...update })).response.status, 404);
   assert.deepEqual((await database.query('SELECT draft FROM decisions WHERE id=$1', [update.decision])).rows[0].draft, draftBeforeDismiss);
+  // Restore brings a dismissed update back as new, only from dismissed, only in its own workspace.
+  assert.equal((await action({ action: 'restore-update', ...update }, outsider, b)).response.status, 404);
+  assert.equal((await action({ action: 'restore-update', ...update })).response.status, 200);
+  assert.equal((await action({ action: 'restore-update', ...update })).response.status, 404);
+  const restored = await database.query('SELECT status FROM decision_signals WHERE decision_id=$1 AND evidence_id=$2', [update.decision, update.evidence]);
+  assert.equal(restored.rows[0].status, 'new');
+  assert.equal((await action({ action: 'dismiss-update', ...update })).response.status, 200);
+  // Check now on a decision page: decision-scoped and workspace-scoped (an empty subset reads nothing).
+  const emptyCheck = await action({ action: 'check-sources', decision: update.decision, ids: [] });
+  assert.equal(emptyCheck.response.status, 200, JSON.stringify(emptyCheck.body));
+  assert.deepEqual(emptyCheck.body, { checked: [], remaining: 0, updates: [] });
+  assert.equal((await action({ action: 'check-sources', decision: otherDecision.id, ids: [] })).response.status, 404);
+  assert.equal((await action({ action: 'check-sources', decision: update.decision, ids: [] }, outsider, b)).response.status, 404);
   assert.equal((await action({ action: 'review-impact', decision: decision.id, evidence: updateSource.body.id }, outsider, b)).response.status, 404);
   assert.equal((await action({ action: 'review-impact', decision: decision.id, evidence: updateSource.body.id })).response.status, 200);
   const impact = await database.query("SELECT s.status, d.draft FROM decision_signals s JOIN decisions d ON d.id=s.decision_id WHERE s.decision_id=$1 AND s.evidence_id=$2",
@@ -319,6 +333,13 @@ try {
   assert.equal((await sampleAction({ action: 'preview-source', provider: 'web', locator: 'https://www.anthropic.com/news' })).response.status, 403);
 
   const watchId = (await database.query("SELECT id FROM watches WHERE workspace_id=$1 AND kind='sample'", [sample.workspaceId])).rows[0].id;
+  // The sample's fictional update is waiting on the decision page when the sample opens: no hidden Check now.
+  const delivered = (await database.query('SELECT status FROM decision_signals WHERE decision_id=$1', [sample.decisionId])).rows;
+  assert.deepEqual(delivered.map(row => row.status), ['new']);
+  const sampleCheck = await sampleAction({ action: 'check-sources', decision: sample.decisionId });
+  assert.equal(sampleCheck.response.status, 200, JSON.stringify(sampleCheck.body));
+  assert.deepEqual(sampleCheck.body.checked.map((item: { id: string; result: { status: string } }) => [item.id, item.result.status]), [[watchId, 'ready']]);
+  assert.equal(sampleCheck.body.updates.length, 1);
   for (let attempt = 0; attempt < 2; attempt++) {
     const refreshed = await sampleAction({ action: 'refresh-watch', id: watchId });
     assert.equal(refreshed.response.status, 200, JSON.stringify(refreshed.body));
@@ -349,6 +370,7 @@ try {
   assert.equal(revisedRun.seed, original.seed);
   assert.deepEqual(revisedRun.result, simulate(suggested, Number(original.seed)));
   assert.equal(revisedRun.result.options.length, 3);
+  assert.deepEqual(revised.body.revisedAfter, [signal]);
   // The demo's revised run now records "Revised after" like a team workspace's.
   const sampleSignal = (await database.query('SELECT resulting_run_id FROM decision_signals WHERE decision_id=$1 AND evidence_id=$2',
     [sample.decisionId, signal])).rows[0];
@@ -380,9 +402,17 @@ try {
   assert.match(demoReport, /Sample workspace preview/);
   assert.doesNotMatch(demoReport, /Fieldwork adds reporting/);
   assert.equal((await fetch(previewUrl, { redirect: 'manual', headers: { cookie: otherSample.cookie } })).status, 307);
+  // "Start a fresh sample": a clean sample with its update waiting; the browser's previous sample is deleted.
+  const fresh = await post('/api/demo/session', { fresh: true }, otherSample.cookie);
+  assert.equal(fresh.response.status, 200, JSON.stringify(fresh.body));
+  const [, , freshWorkspace, , freshDecision] = String(fresh.body.destination).split('/');
+  created.push(freshWorkspace);
+  assert.notEqual(freshWorkspace, otherSample.workspaceId);
+  assert.equal((await database.query('SELECT 1 FROM workspaces WHERE id=$1', [otherSample.workspaceId])).rowCount, 0);
+  assert.equal((await database.query("SELECT 1 FROM decision_signals WHERE decision_id=$1 AND status='new'", [freshDecision])).rowCount, 1);
   await database.query('UPDATE demo_sessions SET expires_at=now() WHERE workspace_id=$1', [sample.workspaceId]);
   assert.equal((await sampleAction(sampleProbe)).response.status, 401);
-  console.log('Passed public sample session reuse and isolation, sample suggestion → same-seed revision with Revised after, outcome review, report access, and expiry.');
+  console.log('Passed public sample session reuse and isolation, the delivered sample update, sample suggestion → same-seed revision with Revised after, outcome review, report access, a fresh sample, and expiry.');
 } finally {
   for (const id of created) await database.query('DELETE FROM workspaces WHERE id=$1', [id]);
   if (userWasCreated) await database.query('DELETE FROM "user" WHERE email=$1', [guest]);

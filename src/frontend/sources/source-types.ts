@@ -1,9 +1,10 @@
 import type { Source, SourceSet } from '@/backend/sources/source-library';
 import type { Update } from '@/backend/sources/update-inbox';
+import type { DecisionCheck } from '@/backend/sources/source-refresh';
 import type { Connection } from '@/backend/integrations/provider-connections';
 import type { PendingWatch, SourceFormat, WatchDraft } from '@/shared/watch-schema';
 
-export type { Source, SourceSet, Update };
+export type { DecisionCheck, Source, SourceSet, Update };
 export type ConnectionOption = Pick<Connection, 'id' | 'label' | 'provider'>;
 export type DecisionOption = { id: string; title: string };
 

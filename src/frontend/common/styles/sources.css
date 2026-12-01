@@ -53,6 +53,8 @@
 .status-stale { background: var(--caution-tint); color: var(--caution); }
 
 .update-card[data-status="new"] { border-left: 2px solid var(--ink); padding-left: 19px; }
+.update-card[data-stage="pending"] { border-left: 2px solid var(--data-1); padding-left: 19px; }
+.update-group { color: var(--ink-2); font: 500 11px/1.4 var(--font-mono); letter-spacing: var(--tracking-mono); text-transform: uppercase; }
 .update-snippet { color: var(--ink); }
 .update-why { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--ink-2); font-size: var(--text-s); }
 .update-meta { font-family: var(--font-mono); font-size: var(--text-xs); }
@@ -63,6 +65,6 @@
 
 @media (max-width: 640px) {
   .source-card, .update-card { padding: 14px var(--space-2); }
-  .update-card[data-status="new"] { padding-left: 15px; }
+  .update-card[data-status="new"], .update-card[data-stage="pending"] { padding-left: 15px; }
   .source-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

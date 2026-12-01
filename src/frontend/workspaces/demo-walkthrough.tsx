@@ -92,6 +92,10 @@ export function Demo() {
               {comparison && <button type="button" className="button outline full" onClick={() => setStep(2)}>Record an outcome <ArrowRight /></button>}
             </div>
           </form>
+          <div className="evidence-box stack-actions">
+            <p className="caption">This walkthrough compares numbers in your browser only. To save a revised run and see it marked “Revised after” this update, open the sample workspace: the update is waiting on its decision page.</p>
+            <button type="button" className="button outline full" disabled={workspace.busy} onClick={() => openWorkspace()}>Open the sample workspace <ArrowUpRight /></button>
+          </div>
         </>}
         {step === 2 && <>
           <p className="panel-eyebrow">Outcome review</p><h2>What happened?</h2>

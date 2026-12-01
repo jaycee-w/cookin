@@ -44,6 +44,8 @@ export default async function DecisionPage({ params, searchParams }: {
   ]);
   // Arriving from "Review impact" on the Sources page: open chat about that update.
   const review = record && id.safeParse(query.review).success && updates.some(update => update.id === query.review) ? query.review : undefined;
+  // Arriving from "View revised run": show that saved run of this decision first.
+  const shownRun = record && runs.some(run => run.id === query.run) ? query.run : undefined;
   const reuse = fresh && id.safeParse(query.reuse).success ? await findDecision(workspace.id, query.reuse!) : null;
   const reuseRun = reuse && id.safeParse(query.run).success ? await getRun(workspace.id, query.run!) : null;
   const reused = reuseRun?.decision_id === reuse?.id ? reuseRun?.input : undefined;
@@ -57,7 +59,7 @@ export default async function DecisionPage({ params, searchParams }: {
   return <>
     <DecisionEditor header={header} key={record?.id ?? ('new:' + (reuse?.id ?? ''))} workspace={workspace.id} decision={record ?? null}
       basedOn={reuse?.id} draft={input} runs={runs} updates={updates} outcomes={outcomes} choices={choices} evidence={evidence}
-      preset={preset} connections={integrations} demo={workspace.demo} sources={sources} sets={sets} reviewUpdate={review}
+      preset={preset} connections={integrations} demo={workspace.demo} sources={sources} sets={sets} reviewUpdate={review} initialRun={shownRun}
       hosts={[...allowedHosts(), ...hosts]} admin={workspace.role === 'admin' && !workspace.demo} chatEnabled={simulateChatEnabled(workspace)} datawrapperApproved={workspace.datawrapper_approved} />
   </>;
 }

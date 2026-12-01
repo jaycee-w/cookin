@@ -5,7 +5,7 @@ import { ENGINE_VERSION, simulate } from '../../shared/simulation';
 import { MAX_PENDING_WATCHES, pendingWatch } from '../../shared/watch-schema';
 import { listPreviewEvidence } from '../evidence/evidence-store';
 import { followSet, followSource, saveSource, type LibraryActor } from '../sources/source-library';
-import { linkResultingRun } from '../sources/update-inbox';
+import { linkResultingRun, runRevisions } from '../sources/update-inbox';
 import { CookinError } from '../infrastructure/http-error';
 import { transaction } from '../infrastructure/postgres';
 import { countDemoWrite } from '../workspaces/demo-sessions';
@@ -42,7 +42,7 @@ export async function savePreview(workspace: Workspace, user: Identity, payload:
     if (priorSave) {
       const { preview_request_hash: savedHash, ...run } = priorSave;
       if (savedHash !== requestHash) throw new CookinError('An earlier version of this preview was already saved. Open it from the Decision library.', 409);
-      return { decisionId: run.decision_id, run };
+      return { decisionId: run.decision_id, run, revisedAfter: await runRevisions(client, run.id) };
     }
 
     if (engineVersion !== ENGINE_VERSION) {
@@ -96,6 +96,7 @@ export async function savePreview(workspace: Workspace, user: Identity, payload:
     )).rows[0];
     if (decisionId) await linkResultingRun(client, decision.id, savedRun.id, uniqueEvidenceIds);
     const { preview_request_hash: _hash, ...run } = savedRun;
-    return { decisionId: decision.id, run };
+    // The updates this run is "Revised after", so the browser can confirm it without reloading.
+    return { decisionId: decision.id, run, revisedAfter: await runRevisions(client, run.id) };
   });
 }

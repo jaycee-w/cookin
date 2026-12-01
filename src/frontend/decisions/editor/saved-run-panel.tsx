@@ -7,6 +7,7 @@ import type { Update } from '@/frontend/sources/source-types';
 import { ResultTable, SimulationChart } from '../simulation-chart';
 import { evidenceOrigin, runDate } from './evidence-origin';
 import { ChartMeta, ResultsSummary } from './results-summary';
+import { RunComparison } from './run-comparison';
 
 const runLabel = (run: Run) => runDate(run.created_at) + ' · ' + (run.model ||
   (run.input.provenance?.entries.some(entry => entry.kind === 'estimated') ? 'Evidence-led estimates' : 'Manual assumptions'));
@@ -19,7 +20,7 @@ export function SavedRunPanel({ run, runs, comparison, preset, chartMode, onChar
   onSelectRun: (id: string) => void; onCompare: (id: string) => void; onShowUpdates: () => void;
   onContinue: () => void; onEditFromRun: () => void;
 }) {
-  return <section className="results-card" aria-label="Simulation results">
+  return <section id="saved-run" className="results-card" aria-label="Simulation results">
     <div className="results-head">
       <div><p className="eyebrow">Saved · {runDate(run.created_at)}</p><h2>{preset.title || run.input.metric}</h2><ChartMeta input={run.input} /></div>
       <div className="actions">
@@ -43,15 +44,8 @@ export function SavedRunPanel({ run, runs, comparison, preset, chartMode, onChar
         {runs.filter(item => item.status === 'complete' && item.id !== run.id).map(item => <option key={item.id} value={item.id}>{runDate(item.created_at)}</option>)}
       </select></label>
     </div>
-    {comparison?.result && <div className="evidence-box compare-list">
-      <h3>Compared with {runDate(comparison.created_at)}</h3>
-      {run.result.options.map(option => {
-        const base = comparison.result!.options.find(item => item.id === option.id);
-        if (!base) return null;
-        const delta = Math.round(option.targetHit * 100) - Math.round(base.targetHit * 100);
-        return <p key={option.id}>{option.name} · {Math.round(base.targetHit * 100)}% → {Math.round(option.targetHit * 100)}% ({delta > 0 ? '+' : ''}{delta} pp)</p>;
-      })}
-    </div>}
+    {comparison?.result && <RunComparison title={'Compared with ' + runDate(comparison.created_at)}
+      before={{ input: comparison.input, result: comparison.result }} after={run} sameSeed={String(comparison.seed) === String(run.seed)} />}
     <details className="evidence-box"><summary>Assumptions and evidence for this run</summary>
       <ul className="workspace-list">{run.input.options.map(option => <li key={option.id}>
         <strong>{option.name}</strong><small className="mono">{option.assumption.low} / {option.assumption.likely} / {option.assumption.high} {run.input.unit}</small>

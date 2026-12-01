@@ -9,8 +9,9 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { DecisionInput, EvidenceInput } from '../../shared/decision-schema';
-import { bestCoverage, itemCoverage, locators } from '../../shared/source-health';
+import { bestCoverage, itemCoverage, locators, UPDATE_WINDOW_DAYS } from '../../shared/source-health';
 import { storeEvidence } from '../evidence/evidence-store';
+import { CookinError } from '../infrastructure/http-error';
 import { first, rows, transaction } from '../infrastructure/postgres';
 import { sourcePage, type PageFetcher } from '../infrastructure/source-network';
 import { fetchSourceItems } from './adapters';
@@ -19,9 +20,9 @@ import { withArticleText } from './adapters/page';
 import { workspaceHosts } from './source-library';
 import { decisionKeywords, matchUpdate } from './source-match';
 import type { AdapterContext, Watch } from './source-types';
+import { listUpdates, type Update } from './update-inbox';
 
-/** Only items published this recently (or undated) become updates for a decision. */
-export const UPDATE_WINDOW_DAYS = 60;
+export { UPDATE_WINDOW_DAYS };
 const ARTICLES_PER_REFRESH = 3;
 const TRANSCRIPTS_PER_REFRESH = 2;
 /** Enrichment stops after this long so a manual "Check now" stays responsive. */
@@ -43,6 +44,22 @@ export type RefreshResult =
   | { status: 'skipped' }
   | { status: 'ready'; items: number; newItems: number; signals: number }
   | { status: 'failed'; error: string };
+
+/** PGlite (local development) serves one database session, so refreshes run one at a time there. */
+export const refreshConcurrency = () => process.env.COOKIN_LOCAL_DEV === '1' ? 1 : 3;
+
+/** Runs `task` over `items` with at most `limit` in flight, keeping the input order. */
+export async function inBatches<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>) {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await task(items[index]);
+    }
+  }));
+  return results;
+}
 
 /** Atomically takes the refresh lease. Concurrent callers: exactly one gets the row. */
 export async function claimWatch(id: string, workspace?: string) {
@@ -168,4 +185,36 @@ export function dueWatches(limit = 40) {
     "SELECT id FROM watches WHERE active AND kind<>'sample' AND next_refresh_at<=now() " +
     'AND (lease_until IS NULL OR lease_until<now()) ORDER BY next_refresh_at LIMIT $1', [limit],
   );
+}
+
+/** A decision page check covers at most this many sources; the rest wait for their schedule. */
+export const DECISION_CHECK_LIMIT = 6;
+
+export type SourceCheck = { id: string; title: string; result: RefreshResult };
+export type DecisionCheck = { checked: SourceCheck[]; remaining: number; updates: Update[] };
+
+/**
+ * "Check now" on a decision page, and the first check after a decision follows
+ * a source: refreshes the sources this decision follows (or the given subset of
+ * them), least recently checked first, and returns this decision's updates
+ * from those sources. Demo workspaces may check only their fictional source.
+ */
+export async function checkDecisionSources(workspace: { id: string; demo: boolean }, decision: string, ids?: string[],
+  options: Pick<RefreshOptions, 'fetchPage'> = {}): Promise<DecisionCheck> {
+  if (!await first('SELECT id FROM decisions WHERE workspace_id=$1 AND id=$2', [workspace.id, decision])) {
+    throw new CookinError('Decision not found.', 404);
+  }
+  const sources = await rows<{ id: string; title: string }>(
+    'SELECT w.id, w.title FROM effective_watch_targets t JOIN watches w ON w.id=t.watch_id ' +
+    "WHERE t.decision_id=$2 AND w.workspace_id=$1 AND ($3::uuid[] IS NULL OR w.id=ANY($3::uuid[])) AND (NOT $4::boolean OR w.kind='sample') " +
+    'ORDER BY w.last_checked_at NULLS FIRST, w.title',
+    [workspace.id, decision, ids ?? null, workspace.demo],
+  );
+  const due = sources.slice(0, DECISION_CHECK_LIMIT);
+  const checked = await inBatches(due, refreshConcurrency(), async source => ({
+    ...source, result: await refreshWatch(source.id, { workspace: workspace.id, fetchPage: options.fetchPage }),
+  }));
+  const checkedIds = new Set(checked.map(source => source.id));
+  const updates = (await listUpdates(workspace.id, { decision })).filter(update => update.watchId && checkedIds.has(update.watchId));
+  return { checked, remaining: sources.length - due.length, updates };
 }

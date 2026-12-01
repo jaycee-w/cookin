@@ -5,6 +5,7 @@ import { ENGINE_VERSION } from '../../shared/simulation';
 import { databaseConfigured, first, rows, transaction } from '../infrastructure/postgres';
 import { CookinError } from '../infrastructure/http-error';
 import { storeEvidence } from '../evidence/evidence-store';
+import { refreshWatch } from '../sources/source-refresh';
 
 export const demoCookie = 'cookin_demo';
 export const demoActor = { id: 'cookin-demo', email: 'demo@cookin.invalid', name: 'Demo PM' };
@@ -19,19 +20,41 @@ export function findDemoSession(token?: string, workspaceId?: string) {
   );
 }
 
-export async function startDemo(token?: string) {
+/**
+ * The sample's fictional source has already been checked once when a visitor
+ * arrives, so its update is waiting on the decision page. This runs the normal
+ * refresh (no network: the sample adapter returns a fixed item) and only for a
+ * sample source that has never been checked.
+ */
+async function deliverSampleUpdate(workspaceId: string) {
+  const watch = await first<{ id: string }>(
+    "SELECT id FROM watches WHERE workspace_id=$1 AND kind='sample' AND last_checked_at IS NULL LIMIT 1", [workspaceId],
+  );
+  if (watch) await refreshWatch(watch.id, { workspace: workspaceId });
+}
+
+/**
+ * Opens this browser's sample workspace, or a new one. `fresh` discards the
+ * browser's current sample (deleting that workspace) and starts a clean one.
+ */
+export async function startDemo(token?: string, options: { fresh?: boolean } = {}) {
   if (!databaseConfigured()) throw new CookinError('The sample workspace is currently unavailable.', 503);
   const existing = await findDemoSession(token);
-  if (existing) {
+  if (existing && !options.fresh) {
     const decision = await first<{ id: string }>('SELECT id FROM decisions WHERE workspace_id=$1 ORDER BY created_at LIMIT 1', [existing.workspace_id]);
-    if (decision) return { token: token!, expires: existing.expires_at, workspaceId: existing.workspace_id, decisionId: decision.id };
+    if (decision) {
+      await deliverSampleUpdate(existing.workspace_id);
+      return { token: token!, expires: existing.expires_at, workspaceId: existing.workspace_id, decisionId: decision.id };
+    }
   }
 
   const secret = randomBytes(32).toString('hex');
   const expires = new Date(Date.now() + demoLifetime * 1000);
-  return transaction(async client => {
+  const session = await transaction(async client => {
     // Serialize allocation so simultaneous public visitors cannot exceed the capacity limit.
     await client.query('SELECT pg_advisory_xact_lock(177001)');
+    // Starting over frees this browser's previous sample (the cascade removes its decisions, runs and session).
+    if (existing) await client.query('DELETE FROM workspaces WHERE id=$1', [existing.workspace_id]);
     const capacity = (await client.query<{ full: boolean }>('SELECT count(*) >= 200 AS full FROM demo_sessions WHERE expires_at>now()')).rows[0];
     if (capacity.full) throw new CookinError('All sample workspaces are in use. Try the quick walkthrough below.', 429);
 
@@ -62,6 +85,8 @@ export async function startDemo(token?: string) {
     await client.query('INSERT INTO demo_sessions (workspace_id,token_hash,expires_at) VALUES ($1,$2,$3)', [workspaceId, sessionHash(secret), expires]);
     return { token: secret, expires, workspaceId, decisionId };
   });
+  await deliverSampleUpdate(session.workspaceId);
+  return session;
 }
 
 export async function countDemoWrite(workspace: string, client?: PoolClient) {

@@ -47,7 +47,7 @@ const fromCatalog = (source: CatalogSource): Draft => ({
   title: source.title, kind: source.kind, format: source.format, locator: source.locator, connectionId: null, hostStatus: 'allowed',
 });
 
-export function AddSource({ workspace, admin, connections, decisions = [], sets = [], target, editing, onStage, onDone, onCancel }: {
+export function AddSource({ workspace, admin, connections, decisions = [], sets = [], target, editing, onStage, onAdded, onDone, onCancel }: {
   workspace: string; admin: boolean; connections: ConnectionOption[];
   /** Decisions and collections offered as links (Sources page). */
   decisions?: DecisionOption[]; sets?: SourceSet[];
@@ -56,6 +56,8 @@ export function AddSource({ workspace, admin, connections, decisions = [], sets 
   editing?: Source;
   /** Unsaved decision: stage the follow instead of saving it. */
   onStage?: (items: StagedWatch[]) => void;
+  /** Saved decision: the sources it now follows, so the page can check them right away. */
+  onAdded?: (watchIds: string[]) => void;
   onDone: (message: string) => void; onCancel?: () => void;
 }) {
   const router = useRouter();
@@ -107,10 +109,12 @@ export function AddSource({ workspace, admin, connections, decisions = [], sets 
         onDone('Added to this draft. It is followed when you save the simulation.');
         return;
       }
-      const saved = await workspaceRequest<{ reused: boolean }>(workspace, { action: 'save-watch', id: editing?.id, input: {
+      const saved = await workspaceRequest<{ id: string; reused: boolean }>(workspace, { action: 'save-watch', id: editing?.id, input: {
         ...input, decisionIds: target ? [target] : form.getAll('decision'), setIds: form.getAll('set'),
       } });
-      onDone(saved.reused ? 'Already following this source. It now reports here too.' : editing ? 'Source saved.' : 'Source added. Use Check now to read it.');
+      onDone(saved.reused ? 'Already following this source. It now reports here too.' : editing ? 'Source saved.'
+        : onAdded ? 'Source added.' : 'Source added. Use Check now to read it.');
+      onAdded?.([saved.id]);
       router.refresh();
     });
   }
@@ -129,9 +133,10 @@ export function AddSource({ workspace, admin, connections, decisions = [], sets 
         onDone(bundle.title + ' sources added to this draft.');
         return;
       }
-      await workspaceRequest(workspace, { action: 'add-catalog-bundle', bundle: bundle.id, analysisAllowed, cadence,
+      const added = await workspaceRequest<{ watchIds: string[] }>(workspace, { action: 'add-catalog-bundle', bundle: bundle.id, analysisAllowed, cadence,
         decisionIds: target ? [target] : form.getAll('decision') });
       onDone(bundle.title + ' added as an event collection.');
+      onAdded?.(added.watchIds);
       router.refresh();
     });
   }

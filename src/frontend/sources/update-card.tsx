@@ -4,12 +4,28 @@ import { coverageLabels, itemCoverage } from '@/shared/source-health';
 import { External } from '@/frontend/common/icons';
 import { formatLabels, shortDate, type Update } from './source-types';
 
-const statusLabels = { new: 'New', reviewed: 'Reviewed', attached: 'Added as evidence', dismissed: 'Dismissed' } as const;
+/**
+ * Where an update stands for its decision. An update attached to the draft
+ * (by Review impact or Add as evidence) is "in the draft" until a saved run
+ * includes it; that run is then recorded as "Revised after" it.
+ */
+export function updateStage(update: Pick<Update, 'resultingRunId'>, status: Update['status']) {
+  if (status === 'dismissed') return 'dismissed';
+  if (update.resultingRunId) return 'revised';
+  return status === 'attached' ? 'pending' : status;
+}
+
+const stageLabels = {
+  new: '', reviewed: 'Reviewed', pending: 'In the draft · not in a saved run yet', revised: 'Revised a saved run', dismissed: 'Dismissed',
+} as const;
 
 export type UpdateActions = {
   onReviewImpact: (update: Update) => void;
   onAddEvidence: (update: Update) => void;
   onDismiss: (update: Update) => void;
+  onRestore: (update: Update) => void;
+  /** Shows the run this update revised (on the decision page) or opens its decision. */
+  onViewRun: (update: Update) => void;
 };
 
 /** One update for one decision: what changed, why it matched, where it came from, what to do. */
@@ -19,10 +35,11 @@ export function UpdateCard({ update, status, showDecision, busy, actions }: {
   const coverage = itemCoverage(update);
   const headlineOnly = coverage === 'headline';
   const first = update.excerpts[0];
-  return <li className="update-card" data-status={status}>
+  const stage = updateStage(update, status);
+  return <li className="update-card" data-status={status} data-stage={stage}>
     <div className="update-card-head">
       <strong>{update.title}</strong>
-      {status !== 'new' && <span className="inline-label">{statusLabels[status]}</span>}
+      {stage !== 'new' && <span className="inline-label">{stageLabels[stage]}</span>}
     </div>
     {first && <p className="update-snippet">{first.text.slice(0, 280)}{first.text.length > 280 ? '…' : ''}</p>}
     {update.triage
@@ -35,11 +52,15 @@ export function UpdateCard({ update, status, showDecision, busy, actions }: {
     </p>
     {showDecision && <p className="caption">For: {update.decisionQuestion}</p>}
     {headlineOnly && <p className="caption">Headline only. Open the original and add supporting text before using it as evidence.</p>}
+    {stage === 'pending' && <p className="caption">Preview and save a simulation with it to record that run as revised after this update.</p>}
     <div className="actions">
-      {!headlineOnly && <button type="button" className={'button small ' + (status === 'new' ? 'primary' : 'outline')} disabled={busy}
-        onClick={() => actions.onReviewImpact(update)}>Review impact</button>}
-      {!headlineOnly && status !== 'attached' && <button type="button" className="button outline small" disabled={busy} onClick={() => actions.onAddEvidence(update)}>Add as evidence</button>}
-      {(status === 'new' || status === 'reviewed') && <button type="button" className="button quiet small" disabled={busy} onClick={() => actions.onDismiss(update)}>Dismiss</button>}
+      {stage === 'revised' && <button type="button" className="button outline small" disabled={busy}
+        onClick={() => actions.onViewRun(update)}>View revised run</button>}
+      {!headlineOnly && stage !== 'revised' && stage !== 'dismissed' && <button type="button" className="button small primary" disabled={busy}
+        onClick={() => actions.onReviewImpact(update)}>{stage === 'pending' ? 'Continue review' : 'Review impact'}</button>}
+      {!headlineOnly && (stage === 'new' || stage === 'reviewed') && <button type="button" className="button outline small" disabled={busy} onClick={() => actions.onAddEvidence(update)}>Add as evidence</button>}
+      {(status === 'new' || status === 'reviewed') && stage !== 'revised' && <button type="button" className="button quiet small" disabled={busy} onClick={() => actions.onDismiss(update)}>Dismiss</button>}
+      {stage === 'dismissed' && <button type="button" className="button quiet small" disabled={busy} onClick={() => actions.onRestore(update)}>Restore</button>}
     </div>
   </li>;
 }

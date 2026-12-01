@@ -5,7 +5,9 @@ import { demoCookie, startDemo } from '@/backend/workspaces/demo-sessions';
 export async function POST(request: NextRequest) {
   try {
     verifyOrigin(request);
-    const session = await startDemo(request.cookies.get(demoCookie)?.value);
+    // `{ fresh: true }` ("Start a fresh sample") replaces this browser's sample workspace.
+    const body = await request.json().catch(() => ({})) as { fresh?: unknown };
+    const session = await startDemo(request.cookies.get(demoCookie)?.value, { fresh: body?.fresh === true });
     const response = NextResponse.json({ destination: `/workspace/${session.workspaceId}/decisions/${session.decisionId}` }, {
       headers: { 'Cache-Control': 'no-store' },
     });

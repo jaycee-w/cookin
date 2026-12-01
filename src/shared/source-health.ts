@@ -4,6 +4,9 @@
  */
 import type { EvidenceInput } from './decision-schema';
 
+/** Only items published this recently (or undated) become updates for a decision. */
+export const UPDATE_WINDOW_DAYS = 60;
+
 export type SourceCoverage = 'full_text' | 'transcript' | 'show_notes' | 'description' | 'headline';
 
 export const coverageLabels: Record<SourceCoverage, string> = {

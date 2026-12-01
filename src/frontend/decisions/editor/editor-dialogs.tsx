@@ -9,7 +9,7 @@ import { emptyAssumption } from '@/shared/simulate-conversation';
 import { AI_PERMISSION, plainCopy } from '@/frontend/common/result-copy';
 import { ImportPanel } from '@/frontend/evidence/evidence-import';
 import { DecisionSources } from '@/frontend/sources/decision-sources';
-import type { Source, SourceSet, StagedWatch } from '@/frontend/sources/source-types';
+import type { DecisionCheck, Source, SourceSet, StagedWatch } from '@/frontend/sources/source-types';
 import { AssumptionFields, assumptionFields } from '../assumption-fields';
 import { ForecastBasis } from '../forecast-basis';
 import { SimulateDialog } from '../simulate-dialog';
@@ -57,15 +57,16 @@ export function EvidenceDialog({ workspace, draft, connections, hosts, demo, sou
 }
 
 /** + → Add sources: follow sources and collections now, or stage them until the first save. */
-export function SourcesDialog({ workspace, admin, demo, connections, sources, sets, decision, metric, staged, onStage, onClose }: {
+export function SourcesDialog({ workspace, admin, demo, connections, sources, sets, decision, metric, staged, onStage, onCheck, onClose }: {
   workspace: string; admin: boolean; demo: boolean; connections: Connections; sources: Source[]; sets: SourceSet[];
-  decision?: string; metric: string; staged: StagedWatch[]; onStage: (items: StagedWatch[]) => void; onClose: () => void;
+  decision?: string; metric: string; staged: StagedWatch[]; onStage: (items: StagedWatch[]) => void;
+  onCheck: (watchIds: string[]) => Promise<DecisionCheck>; onClose: () => void;
 }) {
   return <SimulateDialog title="Add sources" onDismiss={onClose}>
     <div className="stack">
       {metric.trim() && <p className="caption">Updates are matched against this decision’s question, {metric.trim()} and its options.</p>}
       <DecisionSources workspace={workspace} admin={admin} demo={demo} connections={connections} sources={sources} sets={sets}
-        decision={decision} pending={decision ? undefined : { items: staged, onChange: onStage }} />
+        decision={decision} pending={decision ? undefined : { items: staged, onChange: onStage }} onCheck={decision ? onCheck : undefined} />
     </div>
   </SimulateDialog>;
 }

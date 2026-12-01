@@ -137,9 +137,10 @@ describe('source tracking with a database', async () => {
   const db = await startTestDatabase();
   const { pg } = db;
   // Imported after DATABASE_URL is set; the pool reads it on first use.
-  const { backoffHours, claimWatch, refreshWatch } = await import('../../src/backend/sources/source-refresh');
+  const { backoffHours, checkDecisionSources, claimWatch, refreshWatch } = await import('../../src/backend/sources/source-refresh');
   const { runDueJobs } = await import('../../src/backend/jobs/run-due-jobs');
-  const { dismissUpdate, listUpdates, reviewImpact, reviewUpdate } = await import('../../src/backend/sources/update-inbox');
+  const { dismissUpdate, listUpdates, restoreUpdate, reviewImpact, reviewUpdate } = await import('../../src/backend/sources/update-inbox');
+  const { findDemoSession, startDemo } = await import('../../src/backend/workspaces/demo-sessions');
   const { saveSource } = await import('../../src/backend/sources/source-library');
   const { savePreview } = await import('../../src/backend/decisions/save-preview');
   const { transaction } = await import('../../src/backend/infrastructure/postgres');
@@ -272,7 +273,56 @@ describe('source tracking with a database', async () => {
     });
     const first = await save(4242);
     assert.equal((await signalOf(decision, update.id)).resulting_run_id, first.run.id);
-    await save(4243);
+    assert.deepEqual(first.revisedAfter, [update.id]); // the browser confirms "Revised after" from the save itself
+    const second = await save(4243);
     assert.equal((await signalOf(decision, update.id)).resulting_run_id, first.run.id); // later runs never overwrite it
+    assert.deepEqual(second.revisedAfter, []);
+  });
+
+  test('Check now on a decision: only its own sources, already-captured items reach a newly linked decision', async () => {
+    const pilot = { id: ws.workspace, demo: false };
+    const third = await addDecision(ws.workspace, ws.user);
+    assert.deepEqual(await checkDecisionSources(pilot, third, undefined, { fetchPage }), { checked: [], remaining: 0, updates: [] });
+    await pg.query('INSERT INTO watch_targets (watch_id,decision_id) VALUES ($1,$2)', [watch, third]);
+    const result = await checkDecisionSources(pilot, third, [watch], { fetchPage });
+    assert.deepEqual(result.checked.map(source => [source.id, source.title, source.result.status]), [[watch, 'Market News', 'ready']]);
+    assert.deepEqual(result.checked[0].result, { status: 'ready', items: 3, newItems: 0, signals: 2 });
+    assert.equal(result.updates.length, 2); // the two pricing items, matched to the new decision on this check
+    assert.ok(result.updates.every(update => update.decisionId === third && update.watchId === watch && update.status === 'new'));
+    assert.equal((await checkDecisionSources(pilot, third, [watch], { fetchPage })).checked[0].result.status, 'ready'); // repeatable
+    assert.equal(await count('SELECT count(*)::int AS n FROM decision_signals WHERE decision_id=$1', [third]), 2);
+    // A demo workspace may check only its fictional source; another workspace cannot check this decision.
+    assert.deepEqual((await checkDecisionSources({ ...pilot, demo: true }, third, undefined, { fetchPage })).checked, []);
+    const elsewhere = await seedWorkspace(pg, 'Elsewhere', 'elsewhere@cookin.test');
+    await assert.rejects(checkDecisionSources({ id: elsewhere.workspace, demo: false }, third), /Decision not found/);
+
+    // Restore: a dismissed update comes back as new; nothing else is restorable.
+    const [first] = result.updates;
+    await assert.rejects(restoreUpdate(ws.workspace, third, first.id), /not found/);
+    await dismissUpdate(ws.workspace, third, first.id);
+    await assert.rejects(restoreUpdate(elsewhere.workspace, third, first.id), /not found/);
+    await restoreUpdate(ws.workspace, third, first.id);
+    assert.equal((await signalOf(third, first.id)).status, 'new');
+  });
+
+  test('a new sample has its update waiting; Start a fresh sample replaces the old one', async () => {
+    const sample = await startDemo();
+    const signals = (await pg.query<{ status: string; match_terms: string[] }>(
+      'SELECT status, match_terms FROM decision_signals WHERE decision_id=$1', [sample.decisionId])).rows;
+    assert.deepEqual(signals.map(row => row.status), ['new']);
+    assert.ok(signals[0].match_terms.includes('reports'));
+    const source = (await pg.query<{ last_success_at: Date | null; item_count: number; active: boolean }>(
+      "SELECT last_success_at, item_count, active FROM watches WHERE workspace_id=$1 AND kind='sample'", [sample.workspaceId])).rows[0];
+    assert.deepEqual([Boolean(source.last_success_at), source.item_count, source.active], [true, 1, false]); // checked once, still on demand
+
+    const reused = await startDemo(sample.token);
+    assert.deepEqual([reused.workspaceId, reused.decisionId], [sample.workspaceId, sample.decisionId]);
+    assert.equal(await count('SELECT count(*)::int AS n FROM decision_signals WHERE decision_id=$1', [sample.decisionId]), 1);
+
+    const fresh = await startDemo(sample.token, { fresh: true });
+    assert.notEqual(fresh.workspaceId, sample.workspaceId);
+    assert.equal(await count('SELECT count(*)::int AS n FROM workspaces WHERE id=$1', [sample.workspaceId]), 0);
+    assert.ok(!await findDemoSession(sample.token)); // the old cookie no longer opens anything
+    assert.equal(await count("SELECT count(*)::int AS n FROM decision_signals WHERE decision_id=$1 AND status='new'", [fresh.decisionId]), 1);
   });
 });
