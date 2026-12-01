@@ -22,7 +22,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 
 ## Use the product
 
-The [landing page](https://app.usecookin.com) has a live demo: its sliders rerun the simulation in the browser. Sign in with Google, open or create a team workspace, and choose **New decision**. The fictional [guided demo](https://app.usecookin.com/demo) needs no sign-in and uses a guided flow, not a model. Its walkthrough only compares numbers in the browser; **Open the sample workspace** runs the full loop, with the sample’s source update already waiting on the decision page (**Start a fresh sample** resets it).
+The [landing page](https://app.usecookin.com) has a live demo: its sliders rerun the simulation in the browser. Its **Pricing** section shows the planned pricing from the pitch deck (a 10-team beta at $99 a month, then Basic, Premium and Enterprise by simulations a month and agreement length); nothing is billed, and every workspace is free during the alpha. Sign in with Google, open or create a team workspace, and choose **New decision**. The fictional [guided demo](https://app.usecookin.com/demo) needs no sign-in and uses a guided flow, not a model. Its walkthrough only compares numbers in the browser; **Open the sample workspace** runs the full loop, with the sample’s source update already waiting on the decision page (**Start a fresh sample** resets it).
 
 The decision page puts the chat on the left and the context rail on the right (**Brief · Evidence · Updates**; under the results once a run is saved). The workflow bar above them shows **Draft → Preview → Saved** and the one next action.
 

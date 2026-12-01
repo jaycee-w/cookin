@@ -40,7 +40,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 
 | URL | Feature | Server data | Main component |
 | --- | --- | --- | --- |
-| `/` | Landing page: hero canvas of the sample decision’s seeded draws, a live demo whose sliders rerun the engine in the browser, how it works, sources, trust | none; `src/shared/packaging-sample.ts` | `src/app/(public)/page.tsx` + `frontend/marketing/*` |
+| `/` | Landing page: hero canvas of the sample decision’s seeded draws, a live demo whose sliders rerun the engine in the browser, how it works, sources, trust, planned pricing (static copy from the pitch deck; nothing is billed) | none; `src/shared/packaging-sample.ts` | `src/app/(public)/page.tsx` + `frontend/marketing/*` |
 | `/demo` | Guided fictional walkthrough that compares numbers in the browser only; it points to the sample workspace for the full loop (saved revision, **Revised after**). Starts an anonymous 24-hour sample workspace (`use-demo-launch.ts`, also behind the landing page’s “Open the full sample workspace”) | none | `frontend/workspaces/demo-walkthrough.tsx` |
 | `/sign-in` | Google sign-in; in loopback development, the local demo PM | `identity()` | `frontend/workspaces/sign-in-form.tsx` |
 | `/workspace` | Lists my workspaces; creates a workspace | `workspace_members`, `workspaces` | `frontend/workspaces/workspace-create.tsx` |

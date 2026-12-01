@@ -30,6 +30,16 @@ const trust = [
   { icon: Quote, title: 'Every number keeps its basis', text: 'Each input records where it came from: a quoted source excerpt, a calculation, an estimate, or the person who typed it.' },
 ];
 
+// Planned prices, copied from the team's pitch deck (Pricing slide). Nothing is billed yet:
+// every workspace is free during the alpha. Keep these figures in step with the deck.
+const betaProgram = { teams: 10, price: '$99', months: 6, simulations: 150 };
+type PlanTerm = { years: number; price: string; simulations: string };
+const plans: { name: string; terms: PlanTerm[] }[] = [
+  { name: 'Basic', terms: [{ years: 1, price: '$149', simulations: '100' }, { years: 3, price: '$139', simulations: '150' }, { years: 5, price: '$119', simulations: '200' }] },
+  { name: 'Premium', terms: [{ years: 1, price: '$299', simulations: '300' }, { years: 3, price: '$249', simulations: '400' }, { years: 5, price: '$199', simulations: '500' }] },
+  { name: 'Enterprise', terms: [{ years: 1, price: '$599', simulations: '750' }, { years: 3, price: '$499', simulations: '1,000' }, { years: 5, price: '$399', simulations: '1,500' }] },
+];
+
 export default function Home() {
   return <>
     <PublicNavigation sections />
@@ -121,6 +131,43 @@ export default function Home() {
           </div>
           <div className="trust-grid reveal">
             {trust.map(({ icon: Icon, title, text }) => <article key={title}><Icon size={20} /><h3>{title}</h3><p>{text}</p></article>)}
+          </div>
+        </div>
+      </section>
+
+      <section className="section" id="pricing">
+        <div className="site-width">
+          <div className="section-intro reveal">
+            <p className="eyebrow">Pricing</p>
+            <h2>Plans for a team, priced by the simulations you run.</h2>
+            <p>Each plan includes a number of simulations a month. A longer agreement costs less per month and includes more simulations.</p>
+          </div>
+          <div className="beta-offer reveal">
+            <div>
+              <p className="eyebrow">Open to {betaProgram.teams} teams</p>
+              <h3>Beta program: {betaProgram.price} a month for {betaProgram.months} months</h3>
+            </div>
+            <p>{betaProgram.simulations} simulations a month, and a direct say in what we build next.</p>
+          </div>
+          <div className="pricing-grid reveal">
+            {plans.map(plan => <article className="plan-card" key={plan.name}>
+              <h3>{plan.name}</h3>
+              <p className="plan-price"><strong>{plan.terms[0].price}</strong><span>a month on a 1-year agreement</span></p>
+              <table className="plan-terms">
+                <thead><tr><th scope="col">Agreement</th><th scope="col">Price / month</th><th scope="col">Simulations / month</th></tr></thead>
+                <tbody>
+                  {plan.terms.map(term => <tr key={term.years}>
+                    <th scope="row">{term.years} {term.years === 1 ? 'year' : 'years'}</th>
+                    <td>{term.price}</td>
+                    <td>{term.simulations}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </article>)}
+          </div>
+          <div className="pricing-note reveal">
+            <p>Cookin’ is in alpha. Every workspace is free while we run pilots; nothing is billed yet.</p>
+            <Link className="button outline" href="/workspace">Start free</Link>
           </div>
         </div>
       </section>

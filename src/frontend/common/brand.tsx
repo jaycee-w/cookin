@@ -20,6 +20,7 @@ export function PublicNavigation({ sections = false }: { sections?: boolean }) {
         <Link href={anchor('how-it-works')}>How it works</Link>
         <Link href={anchor('sources')}>Sources</Link>
         <Link href={anchor('trust')}>Trust</Link>
+        <Link href={anchor('pricing')}>Pricing</Link>
       </nav>
       <div className="site-nav-actions">
         <Link href="/workspace" className="button outline small">Sign in</Link>
@@ -36,6 +37,7 @@ export function SiteFooter() {
       <span>A Stanford CS 177 project · Fictional data in every public example</span>
       <nav aria-label="Footer">
         <Link href="/demo">Demo</Link>
+        <Link href="/#pricing">Pricing</Link>
         <Link href="/workspace">Sign in</Link>
       </nav>
     </div>
