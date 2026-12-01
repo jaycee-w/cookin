@@ -9,7 +9,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 5. Followed sources bring in updates; reviewing one can lead to a revised run that records why it changed.
 6. The team can record what actually happened.
 
-**Stage (December 1, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. Phases 3–8 are live; the latest release is `phase8-2026-12-01`. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
+**Stage (December 1, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. Phases 3–8 are live; the latest release is `phase8-2026-12-01-r2`. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
 
 | Phase | State |
 | --- | --- |
@@ -155,12 +155,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Deployment and verification
 
-**Live (checked December 1, 2026, 15:15–15:21 PST):**
+**Live (checked December 1, 2026, 15:31–15:36 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
-| `cookin-app` | `4a85d693-0288-4861-9a2f-85188a341f52`, December 1, 15:12 PST | Release `phase8-2026-12-01` (`main` at `e74d069`), prompt `simulate-chat-33`. The `sourceSha256` `1bc17b99…d88d3f` at the product domain matches the local marker; `/` and `/demo` return 200; the sample and a signed-in team workflow pass (below) |
-| `cookin-jobs` | `ce1c60b1-8f62-40cd-9f51-928b130f4f1d`, December 1, 15:13 PST | The same source (`main` at `e74d069`) |
+| `cookin-app` | `460eb01e-80ca-4703-8bb1-51164e177750`, December 1, 15:29 PST | Release `phase8-2026-12-01-r2` (`main` at `ed1780a`), prompt `simulate-chat-33`. The `sourceSha256` `20bf7012…2fd4b5` at the product domain matches the local marker; `/` and `/demo` return 200; the landing page serves **Pricing** and a signed-in workflow passes (below) |
+| `cookin-jobs` | `7f3bd5d7-5221-4bf0-af80-7e7caa3bfdca`, December 1, 15:30 PST | The same source (`main` at `ed1780a`). The last run on the previous deployment (15:30 PST) exited cleanly; the first scheduled run on this one (16:00 PST) was not yet observed when this was written |
 
 **Releases.** Each is a superset of the one before.
 - **`phase3-2026-11-27-r2`.** A PostgreSQL export was taken before it. No restore drill has been performed.
@@ -242,6 +242,9 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 - **Phase 8** (December 1, `phase8-2026-12-01`, fictional data):
   - sample, 15:15–15:17 PST: `/demo` → **Open the sample workspace** → the Fieldwork update is already on the decision page (no **Check now**) → **Review impact** → **Load suggestions into draft** → preview (Move to Enterprise 53% → 20%, the other options 0 pp) → save → reload shows **Revised after: Fieldwork adds reporting to its mid-tier plan (Fieldwork release notes)**, two saved runs and the **Source impact** entry;
   - signed in with Google, QA workspace “Cookin Staging QA” (follows the catalog source SaaStr), 15:18–15:21 PST: the decision page’s **Source updates** card listed 4 new SaaStr updates and **Source impact** showed two earlier revisions → **Check now** “SaaStr · 10 items read (3 new) · 9 updates for this decision” → **Review impact** on “What’s Hot in B2B? Adtech…” → the team panel’s guidance → preview anyway (“No assumption changed”, compared with the run of 22:08 UTC) → save → reload shows **Revised after: What’s Hot in B2B? Adtech. Yes, Adtech. (SaaStr)**, and the run list grew from 3 to 4. No model turn was used (Phase 7 had verified the Thinking step online). Then, on the fictional Cedar Bags decision, **Add sources** → follow SaaStr → the first check reported “SaaStr · 10 items read · 4 updates for this decision”: items already captured reached the newly linked decision at once.
+- **Phase 8 r2** (December 1, `phase8-2026-12-01-r2`, fictional data):
+  - the landing page serves the **Pricing** section; the beta and all nine plan rows match the pitch deck, and the three plan cards line up at 1,280 px with no horizontal scroll;
+  - signed in with Google, in the fictional “Phase 5 acceptance” workspace: the packaging decision → preview → save → reload. The saved values equal the preview (medians $1,016,800, $1,051,482 and $1,059,409; chance of hitting target 0%, 52% and 70%).
 
 **Accepted locally** (disposable databases, fictional inputs):
 - **Phase 4.** Tests and the HTTP smoke test pass, covering:
