@@ -71,7 +71,7 @@ COOKIN_SIMULATE_CHAT=1 npm run dev:local
   - seeds `pm@cookin.test`;
   - starts Next.js.
 - Data persists in `.local/postgres`. Set `COOKIN_LOCAL_DATABASE_DIR` to use a separate database. Never reset someone’s preview database during verification.
-- `DEEPSEEK_API_KEY` in `.env.local` serves as the managed AI key in loopback development.
+- `DEEPSEEK_API_KEY` in `.env.local` serves as the managed AI key in loopback development. `npm run smoke` needs it too: without it, the AI-status step sees the workspace’s own key and fails, so a fresh worktree needs the file as well.
 
 > **OneDrive note.** This folder syncs through OneDrive. Mark `Cookin/` as **Always Keep on This Device**. Cloud-only placeholder files in `node_modules` make type checks and the dev server stall for many minutes.
 
@@ -195,6 +195,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - New workspace actions `check-sources` (Check now on a decision, and the first check after a follow) and `restore-update`; `save-preview` also returns `revisedAfter`.
   - The sample’s fictional source is checked once when a sample opens; `/api/demo/session` accepts `{ "fresh": true }` for **Start a fresh sample**.
   - The decision page takes `?run=<run>` to show a saved run first.
+- **`-r2`.** The landing page’s **Pricing** section: the planned pricing from the pitch deck as static copy (nothing is billed), with **Pricing** links in the site navigation and footer. The five section links now hide below 860 px instead of 760 px. No migration, no environment change, no prompt change; the engine is unchanged.
 
 **Accepted on the product domain** (fictional data only):
 - **Phase 3.** Google sign-in and a manual scenario:
@@ -290,6 +291,10 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - browser, sample: `/demo` → **Review a market update** → **Open the sample workspace** → the Fieldwork update is on the decision page → **Review impact** → **Load suggestions into draft** → preview (Move to Enterprise 53% → 20%, the other options 0 pp with the same scenarios) → save → **Revised after**, the automatic comparison and **Source impact**. Also **Start a fresh sample** (a clean sample with its update), **Dismiss** → **Restore**, and **Review impact** → **Close** → **Continue review**;
   - browser, team (local managed DeepSeek, new workspace “Phase 8 QA” with fictional sample evidence): first save → **Add sources** → SaaStr from the catalog → first check “10 items read (10 new) · 3 updates for this decision” → **Review impact** → the prepared Thinking message → one Thinking turn (13 s; allowance 39 → 38), which judged that the article did not justify changing an assumption → preview (“No assumption changed”) → save → **Revised after** and **Source impact**. **Sources → Updates → View revised run** opens that run (`?run=`); **Check now** on the card re-reads SaaStr without duplicates; no horizontal scroll at 375 px;
   - after an independent code review: with an older run on screen (`?run=`), **Review impact** compares with the latest run; **Continue review** on an update whose **Allow AI to read** was turned off keeps it off after reload; removing the update from the draft makes the panel say saving will not record it; **Dismiss** in the card then **Restore** in the rail shows the update in both. Check, 106 tests, build and smoke (`.local/phase8-smoke2-db`) pass again.
+- **r2** (December 1, branch `landing-pricing` on `main` at `6d087f1`):
+  - check, 106 tests and build pass; `npm run smoke` passes against a fresh `.local/smoke-db` with the project’s `.env.local`;
+  - browser: the **Pricing** figures match the deck. Plan cards line up at 1,280 px, stack below 1,000 px, and nothing overflows at 375 px. The five nav links stay on one line at 870 px and hide at 768 px. Signed in as the local demo PM: a new workspace with fictional sample evidence → the sample decision → preview → save → reload keeps the saved run;
+  - an independent read-only review of `git diff main` found one real issue, plan-table headers crowded at 761–950 px, fixed before release.
 
 **Not verified on the product domain:**
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.
