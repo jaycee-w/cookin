@@ -1,5 +1,5 @@
 {
-  "release": "phase8-2026-12-01",
-  "sourceSha256": "1bc17b99caf3d026883f4e47319137b863b2522166ef404807050d0954d88d3f",
+  "release": "phase8-2026-12-01-r2",
+  "sourceSha256": "20bf7012c231c67c9ed72aaab4e1c0dffc4b8fdb22427422c237a5e1cc2fd4b5",
   "chatPrompt": "simulate-chat-33"
 }
