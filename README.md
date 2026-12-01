@@ -9,7 +9,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 5. Followed sources bring in updates; reviewing one can lead to a revised run that records why it changed.
 6. The team can record what actually happened.
 
-**Stage (November 30, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. All planned phases (3–7) are live; the latest release is `phase7-2026-11-30`. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
+**Stage (December 1, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. Phases 3–8 are live; the latest release is `phase8-2026-12-01`. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
 
 | Phase | State |
 | --- | --- |
@@ -18,6 +18,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 | 5 · [Managed AI](docs/managed-model-access.md) | Live; online chat-to-save acceptance passed |
 | 6 · UI redesign and landing page | Live (`phase6-2026-11-28`); signed-in chat-to-save passed online |
 | 7 · Cleanup | Live (`phase7-2026-11-30`); Netlify path and the legacy background estimate removed; demo **Review impact** records **Revised after**; prompt `simulate-chat-33`; Slack, Linear and Notion connect, import and share on the product domain |
+| 8 · Decision flow | Live (`phase8-2026-12-01`); source updates, the guided **Review impact**, the before → after comparison and **Source impact** on the decision page; a new follow is checked at once; the sample’s update waits when it opens |
 
 ## Use the product
 
@@ -154,12 +155,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Deployment and verification
 
-**Live (checked November 30, 2026, 19:07 PST):**
+**Live (checked December 1, 2026, 15:15 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
-| `cookin-app` | `fd5103b6-80db-4833-a60e-6b3431b1792f`, November 30, 19:05 PST | Release `phase7-2026-11-30-r2` (`main` at `901bced`), prompt `simulate-chat-33`. The `sourceSha256` `3c90edce…cf8c` at the product domain matches the local marker; `/` and `/demo` return 200, and a signed-in Sources page loads |
-| `cookin-jobs` | `6d345cd8-8e84-487b-b459-719f7c52da74`, November 30, 19:05 PST | The same source (`main` at `901bced`). Its 19:30 PST run exited cleanly (`due=0 failed=0`) |
+| `cookin-app` | `4a85d693-0288-4861-9a2f-85188a341f52`, December 1, 15:12 PST | Release `phase8-2026-12-01` (`main` at `e74d069`), prompt `simulate-chat-33`. The `sourceSha256` `1bc17b99…d88d3f` at the product domain matches the local marker; `/` and `/demo` return 200 |
+| `cookin-jobs` | `ce1c60b1-8f62-40cd-9f51-928b130f4f1d`, December 1, 15:13 PST | The same source (`main` at `e74d069`) |
 
 **Releases.** Each is a superset of the one before.
 - **`phase3-2026-11-27-r2`.** A PostgreSQL export was taken before it. No restore drill has been performed.
@@ -190,6 +191,10 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - The Slack shortcut imports channel messages only; in a DM or group DM it shows a notice instead of failing.
   - Re-importing a source applies that import’s **Allow AI to read** choice, even for unchanged content. The preview box starts from the source’s current setting (new read-only action `evidence-permission`).
 - **`-r2`.** Phase 7 close-out. No behavior change: the only source edit is the `model-transport.ts` header comment, which no longer lists the retired background assessment. The release fingerprint covers `src/`, so it was redeployed to keep `main` and the live marker equal.
+- **`phase8-2026-12-01`.** Source-driven revision on the decision page ([source monitoring](docs/source-monitoring.md#what-a-user-sees)). No migration, no environment change, no prompt change; the engine is unchanged.
+  - New workspace actions `check-sources` (Check now on a decision, and the first check after a follow) and `restore-update`; `save-preview` also returns `revisedAfter`.
+  - The sample’s fictional source is checked once when a sample opens; `/api/demo/session` accepts `{ "fresh": true }` for **Start a fresh sample**.
+  - The decision page takes `?run=<run>` to show a saved run first.
 
 **Accepted on the product domain** (fictional data only):
 - **Phase 3.** Google sign-in and a manual scenario:
@@ -232,6 +237,9 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
     - to the Notion page `Cookin-test`, as an appended block.
 
     Each link opens the shared report at `https://app.usecookin.com/reports/…`. Screenshots are in `.local/phase7-evidence/2026-11-30-*.jpg`.
+
+- **Phase 8** (December 1, `phase8-2026-12-01`, fictional data):
+  - sample, 15:15–15:17 PST: `/demo` → **Open the sample workspace** → the Fieldwork update is already on the decision page (no **Check now**) → **Review impact** → **Load suggestions into draft** → preview (Move to Enterprise 53% → 20%, the other options 0 pp) → save → reload shows **Revised after: Fieldwork adds reporting to its mid-tier plan (Fieldwork release notes)**, two saved runs and the **Source impact** entry.
 
 **Accepted locally** (disposable databases, fictional inputs):
 - **Phase 4.** Tests and the HTTP smoke test pass, covering:
