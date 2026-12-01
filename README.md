@@ -270,6 +270,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
     - The first send failed with “Slack could not post to this channel. Check that Cookin’ has joined it.” The app has only `chat:write`, so it posts only in channels it has joined.
     - After the app was added to the channel, the bot posted “Cookin’ decision report: https://app.usecookin.com/reports/…”. The link opens the shared report on the product domain.
     - In this Slack workspace the app appears as **Cookin Staging**, its bot name at first install. Its settings now name it Cookin.
+  - Sharing to Linear (18:45 PST): the same report sent to `USE-5` added the comment “Open the Cookin’ decision report”, linking to `https://app.usecookin.com/reports/…`. It is posted under the connected user’s name, because Cookin uses that user’s OAuth token.
 - **`phase7-2026-11-30`** (local acceptance):
   - check, 102 tests and build pass; `npm run smoke` passes against a fresh `COOKIN_LOCAL_DATABASE_DIR`. The smoke test now revokes and grants **Allow AI to read** by re-importing unchanged content;
   - `slack-shortcut.test.ts` sends signed DM and channel requests to `handleSlack`;
@@ -278,7 +279,7 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
     - a fictional pasted note imported with AI allowed, re-imported (the box starts ticked) and unticked, then previewed again (the box starts unticked) stays one library entry.
 
 **Not verified on the product domain:**
-- Sharing a report to Linear or Notion through the refreshed connections.
+- Sharing a report to Notion through the refreshed connection.
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.
 - Stored `cost_micro_usd` values. The figures above are computed from logged usage with the shipped tariff. Checking needs database access (private host only; `railway ssh` needs an SSH key the owner has not registered).
 - Optional source triage, which is off.
@@ -292,6 +293,6 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Next
 
-1. Share a report to Linear or Notion on the product domain. Sharing posts a comment or block, so agree on the destination first. Slack sharing passed on November 30; the app must be added to each channel it posts in.
+1. Share a report to Notion on the product domain. Sharing appends a block to a page, so agree on the page first. Slack and Linear sharing passed on November 30; the Slack app must be added to each channel it posts in.
 2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
 3. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
