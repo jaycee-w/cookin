@@ -9,7 +9,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 5. Followed sources bring in updates; reviewing one can lead to a revised run that records why it changed.
 6. The team can record what actually happened.
 
-**Stage (November 30, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
+**Stage (November 30, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. All planned phases (3–7) are live; the latest release is `phase7-2026-11-30`. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
 
 | Phase | State |
 | --- | --- |
@@ -17,7 +17,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 | 4 · [Source monitoring](docs/source-monitoring.md) | Live; scheduled refresh every 30 minutes |
 | 5 · [Managed AI](docs/managed-model-access.md) | Live; online chat-to-save acceptance passed |
 | 6 · UI redesign and landing page | Live (`phase6-2026-11-28`); signed-in chat-to-save passed online |
-| 7 · Cleanup | Netlify path and the legacy background estimate removed; demo **Review impact** records **Revised after**; prompt `simulate-chat-33`; Slack, Linear and Notion connect and import on the product domain (release in **Deployment and verification**) |
+| 7 · Cleanup | Live (`phase7-2026-11-30`); Netlify path and the legacy background estimate removed; demo **Review impact** records **Revised after**; prompt `simulate-chat-33`; Slack, Linear and Notion connect, import and share on the product domain |
 
 ## Use the product
 
@@ -25,7 +25,7 @@ The [landing page](https://app.usecookin.com) has a live demo: its sliders rerun
 
 The decision page puts the chat on the left and the context rail on the right (**Brief · Evidence · Updates**; under the results once a run is saved). The workflow bar above them shows **Draft → Preview → Saved** and the one next action.
 
-1. **Describe the decision** in ordinary language. Attach company records or sources through **+ → Attach evidence**, before or after the decision is saved. Each file’s **Allow AI to read** setting decides what the model sees.
+1. **Describe the decision** in ordinary language. Attach company records or sources through **+ → Attach evidence**, before or after the decision is saved. A Slack channel message can be imported with the **Import to Cookin’** message shortcut (not from DMs). Each file’s **Allow AI to read** setting decides what the model sees. A re-import starts from the source’s current setting.
 2. **Choose a mode.**
    - **Instant** is for discussion and reading facts.
    - **Thinking** (also offered as **Develop forecast · Thinking**) builds supported option estimates.
@@ -34,8 +34,8 @@ The decision page puts the chat on the left and the context rail on the right (*
 4. **Preview simulation** runs in the browser and is not saved. Changing any input requires a fresh preview.
 5. **Save simulation** recomputes the exact preview on the server and appends a version. Earlier runs never change.
 6. **Export or share** from a saved run:
-   - report grants;
-   - Slack, Linear and Notion links;
+   - report grants (sending a link needs at least one);
+   - report links to a Slack channel (the Cookin app must be added to it), a Linear issue comment or a Notion page;
    - an unpublished Datawrapper chart.
 
    Recording the team’s choice and the outcome review are optional. **Reuse in a new decision** copies a saved draft with its options.
@@ -121,10 +121,10 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 | Google OAuth | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Authorized redirect: `https://app.usecookin.com/api/auth/callback/google` |
 | Team chat | `COOKIN_SIMULATE_CHAT=1`. Optional `COOKIN_SIMULATE_CHAT_WORKSPACES` limits it to listed IDs; empty means all team workspaces |
 | Managed AI | `COOKIN_MANAGED_DEEPSEEK_API_KEY`, set by the owner as a server-only variable, and `COOKIN_MANAGED_AI_POLICY=open`. Allowance variables are in [managed model access](docs/managed-model-access.md#configuration) |
-| Connectors | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `LINEAR_CLIENT_*`, `NOTION_CLIENT_*`. OAuth redirects to `/api/connect/:provider`; Slack interactions go to `/api/slack`. `.env.example` lists every variable |
+| Connectors | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `LINEAR_CLIENT_*`, `NOTION_CLIENT_*`. `.env.example` lists every runtime variable.<br>• The owner’s provider apps must list `https://app.usecookin.com/api/connect/<provider>` as a redirect: Slack app `A0CL4GPFHPT`, the Linear OAuth app “Cookin” (workspace `usecookin`), and the Notion connection “Cookin”. Each still lists the old sandbox URL too.<br>• Slack’s Interactivity request URL is `https://app.usecookin.com/api/slack`.<br>• The Slack bot (shown as “Cookin Staging”) has `chat:write` only, so it posts in a channel only after the app is added to it.<br>• Notion installs only into its development workspace, “Cookin Test” |
 | Source hosts | Workspace admins admit hosts in the app. `COOKIN_SOURCE_HOSTS` and `COOKIN_POSTGRES_HOSTS` extend the global allowlists. Public-address and redirect checks always apply |
 | Background work | Cron service **cookin-jobs** (ID `09e52999-e5db-452a-92ef-d076196cd62a`):<br>• same source as `cookin-app`;<br>• start command `npm run jobs:run`, schedule `*/30 * * * *`, restart policy Never;<br>• variables are references only: `DATABASE_URL=${{cookin-app.DATABASE_URL}}`, `COOKIN_ENCRYPTION_KEY=${{cookin-app.COOKIN_ENCRYPTION_KEY}}`, `RAILPACK_PRUNE_DEPS=false` |
-| Source triage (optional) | `COOKIN_SOURCE_TRIAGE=1`, capped by `COOKIN_SOURCE_TRIAGE_DAILY` (default 60). Off |
+| Source triage (optional) | `COOKIN_SOURCE_TRIAGE=1`, capped by `COOKIN_SOURCE_TRIAGE_DAILY` (default 60). Off. Triage runs in `cookin-jobs`, which has no managed-AI variables; there the managed policy defaults to `off`, so only own-key workspaces would be triaged unless those variables are referenced too |
 | Dependencies | `RAILPACK_PRUNE_DEPS=false`, which keeps `tsx` available for migrations, jobs and operator scripts |
 
 **Releasing:**
@@ -176,16 +176,17 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - the repair hint for a user-stated figure mislabeled as reported now names the right kind, so those turns recover instead of failing the draft checks.
 
   No migration; the engine is unchanged.
-- **`phase7-2026-11-30`.** Connector fixes found on the product domain. No migration, no environment change, no prompt change; the engine is unchanged.
-  - A Slack import link (`/sources?slack=…`) opens the **Files** tab.
-  - The Slack shortcut imports channel messages only; in a DM or group DM it shows a notice instead of failing.
-  - Re-importing a source applies that import’s **Allow AI to read** choice, even for unchanged content. The preview box starts from the source’s current setting (new read-only action `evidence-permission`).
 - **`phase7-2026-11-28`.** Cleanup. No migration, no environment change; the engine is unchanged.
   - Removed the Netlify path: `netlify.toml`, `netlify/functions/`, the `AWL_API_KEY` / `COOKIN_JOB_ORIGIN` worker branches (neither was set in Railway) and the `NETLIFY_DB_URL` fallback. **Check now** runs inline, as it already did on Railway. `netlify/database/migrations/` keeps its name and stays authoritative.
   - Dropped `@netlify/async-workloads` and `@netlify/database` (1,624 lockfile packages; no other version changed). The production audit went from 63 advisories to 2 moderate.
   - Retired the legacy background estimate (`preview-model`, `create-run`, `run-status`, `estimateRun`, the stuck-run sweep). The demo’s **Review impact** now shows its prepared suggestion in the browser and saves through `save-preview`, so its revised run records **Revised after**.
   - The Datawrapper CSV column and chart title say “Chance of hitting target”, like the product (labels moved to `src/shared/result-labels.ts`). Report URLs are unchanged.
   - Prompt `simulate-chat-33`: a question answered “not sure” is not asked again in other words or as a request for the same data, the field stays unset, and “not sure” about whether data exists counts as declining it.
+- **`phase7-2026-11-30`.** Connector fixes found on the product domain. No migration, no environment change, no prompt change; the engine is unchanged.
+  - A Slack import link (`/sources?slack=…`) opens the **Files** tab.
+  - The Slack shortcut imports channel messages only; in a DM or group DM it shows a notice instead of failing.
+  - Re-importing a source applies that import’s **Allow AI to read** choice, even for unchanged content. The preview box starts from the source’s current setting (new read-only action `evidence-permission`).
+- **`-r2`.** Phase 7 close-out. No behavior change: the only source edit is the `model-transport.ts` header comment, which no longer lists the retired background assessment. The release fingerprint covers `src/`, so it was redeployed to keep `main` and the live marker equal.
 
 **Accepted on the product domain** (fictional data only):
 - **Phase 3.** Google sign-in and a manual scenario:
@@ -215,6 +216,19 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - **Review impact → save → Revised after**, on `phase6-2026-11-28-r2` before the deploy (18:04 PST, QA workspace “Cookin Staging QA”, which follows SaaStr). **Review impact** on the SaaStr update “5 Interesting Learnings from HubSpot…” → the prepared Thinking message → one managed Thinking turn (33 s; allowance 18 → 17), which judged that the update did not justify changing the assumptions → preview → save. The saved run shows **Revised after: 5 Interesting Learnings from HubSpot… (SaaStr)** before and after reload; the run list grew from 1 to 2. The team path is unchanged in Phase 7;
   - on `phase7-2026-11-28` (23:16–23:19 PST): the guided demo’s sample workspace → **Check now** (“Check finished.”) → **Review impact** → **Load suggestions into draft** → preview → save → reload shows **Revised after: Fieldwork adds reporting to its mid-tier plan (Fieldwork release notes)**, with Move to Enterprise at 53% → 20%;
   - signed in, in the “Phase 5 acceptance” workspace: **Continue in chat** → one Instant turn (allowance 17 → 16) → preview → save → reload. The saved values equal the preview ($224,174.89 and $207,886.45), and the run list grew from 2 to 3.
+- **Connectors** (November 30, QA workspace “Cookin Staging QA”, test content only). Phase 2 had accepted them on the Railway sandbox on November 22–24.
+  - **Connect.** Slack and Linear first rejected `redirect_uri=https://app.usecookin.com/api/connect/<provider>`. After the provider apps were updated (Runtime and deployment → Connectors), **Connect** → consent → “Integration connected.” passed for Slack, Linear and Notion. Each refreshed the existing connection. Linear skips its consent page for an app the user already authorized.
+  - **Import.** Linear `USE-5` and Notion `Cookin-test` previewed one excerpt each. Unchanged since November 24, they returned their existing evidence rows. The Slack shortcut on a fictional `#all-cookin` message added the evidence “Slack message”.
+  - **Fixes.** These checks found the three issues fixed in `phase7-2026-11-30`. Each was rechecked online at 16:50 PST:
+    - the Slack link now opens **Files**, where the preview is (before, **Updates**);
+    - in a DM the shortcut opens the notice “Import to Cookin’ works on channel messages only…” (before, a 400 and Slack’s “Sorry, that didn’t work.”);
+    - a re-import preview of Notion `Cookin-test` starts with **Allow AI to read** ticked, its current setting.
+  - **Share** (18:37–18:50 PST). The fictional “Cedar Bags” report was granted to the reserved address `pilot-recipient@example.com` and sent with **Send report link**:
+    - to `#all-cookin`, after the app was added to the channel (the first send failed with “Check that Cookin’ has joined it.”);
+    - to Linear `USE-5`, as a comment under the connected user’s name;
+    - to the Notion page `Cookin-test`, as an appended block.
+
+    Each link opens the shared report at `https://app.usecookin.com/reports/…`. Screenshots are in `.local/phase7-evidence/2026-11-30-*.jpg`.
 
 **Accepted locally** (disposable databases, fictional inputs):
 - **Phase 4.** Tests and the HTTP smoke test pass, covering:
@@ -252,25 +266,6 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
     | Chat-benchmark question cases 9, 13, 18, 21, 26, 30–33, 35 | 8 of 10 (r2 run) | 9 of 10 (35 failed both times) |
 
     Cases 1 and 2 (capturing options) also pass with version 33, and case 21 (an explicit flat trend becomes 0) still passes.
-- **Phase 2 connectors.** Slack, Linear, Notion and Datawrapper were accepted on the Railway sandbox on November 22–24.
-- **Connectors on the product domain (November 30).** The first signed-in check failed: Slack and Linear rejected `redirect_uri=https://app.usecookin.com/api/connect/<provider>`.
-  - Fix, in the owner’s provider apps: each now lists that URL next to the sandbox one, and the Slack app’s Interactivity request URL is `https://app.usecookin.com/api/slack`. The Slack app has no slash commands, and its events are off.
-  - Result: **Connect** → the provider’s consent page → back to Settings showing “Integration connected.” passed for Slack, Linear and Notion in the QA workspace. Each refreshed the existing connection. Linear skips its consent page for an app the user already authorized.
-  - Notion only installs into its development workspace, Cookin Test, so choose that workspace on Notion’s page.
-  - Imports through the refreshed connections, all saved with **Allow AI to read** off:
-    - Linear `USE-5` and Notion `Cookin-test` each previewed one excerpt. Their content was unchanged since November 24, so saving returned the existing evidence rows.
-    - The Slack shortcut **Import to Cookin’**, run on a fictional message in `#all-cookin`, opened the dialog. Its link opened the preview on the QA Sources page, and saving added the evidence “Slack message”.
-  - These checks found three issues, fixed in `phase7-2026-11-30` and checked online the same day (16:50 PST):
-    - Before the fix, the Slack link opened Sources on **Updates**, so its preview sat hidden on **Files**. The link now opens **Files** with the preview.
-    - Before the fix, the shortcut returned 400 in a DM, and Slack showed “Sorry, that didn’t work.” Run on the fictional self-DM message, it now opens the notice “Import to Cookin’ works on channel messages only…”.
-    - Before the fix, re-importing unchanged content kept the earlier AI permission. Now the re-import preview of Notion `Cookin-test` starts with **Allow AI to read** ticked, its current setting, and the saved choice applies.
-
-    Screenshots are in `.local/phase7-evidence/2026-11-30-*.jpg`.
-  - Sharing to Slack (18:37 PST): the fictional QA decision “Cedar Bags” was granted to the reserved test address `pilot-recipient@example.com` and sent to `#all-cookin` with **Send report link**.
-    - The first send failed with “Slack could not post to this channel. Check that Cookin’ has joined it.” The app has only `chat:write`, so it posts only in channels it has joined.
-    - After the app was added to the channel, the bot posted “Cookin’ decision report: https://app.usecookin.com/reports/…”. The link opens the shared report on the product domain.
-    - In this Slack workspace the app appears as **Cookin Staging**, its bot name at first install. Its settings now name it Cookin.
-  - Sharing to Linear (18:45 PST): the same report sent to `USE-5` added the comment “Open the Cookin’ decision report”, linking to `https://app.usecookin.com/reports/…`. It is posted under the connected user’s name, because Cookin uses that user’s OAuth token.
 - **`phase7-2026-11-30`** (local acceptance):
   - check, 102 tests and build pass; `npm run smoke` passes against a fresh `COOKIN_LOCAL_DATABASE_DIR`. The smoke test now revokes and grants **Allow AI to read** by re-importing unchanged content;
   - `slack-shortcut.test.ts` sends signed DM and channel requests to `handleSlack`;
@@ -279,7 +274,6 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
     - a fictional pasted note imported with AI allowed, re-imported (the box starts ticked) and unticked, then previewed again (the box starts unticked) stays one library entry.
 
 **Not verified on the product domain:**
-- Sharing a report to Notion through the refreshed connection.
 - The allowance-exhausted and suspended messages, which PGlite tests cover locally.
 - Stored `cost_micro_usd` values. The figures above are computed from logged usage with the shipped tariff. Checking needs database access (private host only; `railway ssh` needs an SSH key the owner has not registered).
 - Optional source triage, which is off.
@@ -288,11 +282,10 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 - Instant can still re-ask after “not sure” (2 of 9 local runs with `simulate-chat-33`, down from 6 of 8). The browser’s word-for-word card filter is the only deterministic safeguard.
 - A flat trend assumed after “not sure” was seen once online in r2 but not reproduced locally (0 of 17 runs). Version 33 forbids it explicitly; **Review assumptions** would show the value.
 - `npm audit --omit=dev` reports 2 moderate advisories (`exceljs` → `uuid`), none high or critical. The only offered fix downgrades `exceljs` to 3.4.0.
-- `workspaces.private_model_approved` is still saved by Settings, but no model call reads it since the background estimate was retired.
+- `workspaces.private_model_approved` has no control in Settings, which only writes its stored value back. It still reaches `approvedModel()` as `privateAllowed`, but no model call has read that since the background estimate was retired.
 - `assess()` (`model-assessment.ts`) remains only for the offline `npm run benchmark`.
 
 ## Next
 
-1. Share a report to Notion on the product domain. Sharing appends a block to a page, so agree on the page first. Slack and Linear sharing passed on November 30; the Slack app must be added to each channel it posts in.
-2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
-3. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
+1. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
+2. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.

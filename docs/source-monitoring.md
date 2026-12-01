@@ -169,7 +169,7 @@ Off by default; no labeled evaluation has been run.
 
 `npm run jobs:run` (`tools/jobs/run-jobs.ts` → `src/backend/jobs/run-due-jobs.ts`) performs one pass, then exits:
 1. The sweep: expired demo workspaces, expired single-use tokens, and expired evidence that no outcome cites.
-2. Every due source, three at a time (one at a time when `COOKIN_LOCAL_DEV=1`, because PGlite serves a single session).
+2. Up to 40 due sources per pass (sample sources excluded), three at a time (one at a time when `COOKIN_LOCAL_DEV=1`, because PGlite serves a single session).
 3. Optional triage.
 
 It prints a JSON summary.

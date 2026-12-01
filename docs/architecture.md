@@ -69,7 +69,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 
 | Action | Who | Does | Tables written |
 | --- | --- | --- | --- |
-| `save-preview` | member | Recomputes the exact previewed simulation and saves the decision, the run and staged follows (sources, collections, new sources under the host rule) in one transaction; links reviewed updates the run includes (`resulting_run_id`) | `decisions`, `runs`, `watches`, `watch_targets`, `source_set_decisions`, `decision_signals` |
+| `save-preview` | member | Recomputes the exact previewed simulation and saves the decision, the run and staged follows (sources, collections, new sources under the host rule) in one transaction; links reviewed updates the run includes (`resulting_run_id`) | `decisions`, `runs`, `watches`, `watch_targets`, `source_set_decisions`, `decision_signals`; `workspace_source_hosts` when an admin stages a source on a new host; `demo_sessions` in the demo |
 | `save-decision` | member | Saves a draft without running | `decisions` |
 | `choice` | member | Records the team’s chosen option | `decision_choices`, `decisions` |
 | `outcome` | member | Records an observed result | `outcomes` |
@@ -79,12 +79,12 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `preview-source`, `save-source` | member | Previews and saves evidence from a file, text, web, Linear, Notion or Slack | `pending_actions`, `evidence_versions` |
 | `evidence-approval` | member | Toggles "Allow AI to read" on one evidence item | `evidence_versions` (`item.modelAllowed`) |
 | `evidence-permission` | member | Reads a source’s current "Allow AI to read" setting (latest live version; off if none), which an import preview starts from | `evidence_versions` (read) |
-| `detect-source` | member (not demo) | Paste a link: works out the source type, feed URL, title, coverage and host status. Saves nothing | none |
-| `save-watch` | member (not demo) | Creates or edits a source and its decision and collection links. Host rule: an admin admits a new host; editors use admitted, global or catalog hosts. A locator the workspace already follows is reused | `watches`, `watch_targets`, `source_set_watches`, `workspace_source_hosts` |
+| `detect-source` | member | Paste a link: works out the source type, feed URL, title, coverage and host status. Saves nothing | none |
+| `save-watch` | member | Creates or edits a source and its decision and collection links. Host rule: an admin admits a new host; editors use admitted, global or catalog hosts. A locator the workspace already follows is reused | `watches`, `watch_targets`, `source_set_watches`, `workspace_source_hosts` |
 | `follow-watch` | member | Links an existing source to a decision | `watch_targets` |
 | `refresh-watch` | member | **Check now**: refreshes a source inline in the request | `watches`, `evidence_versions`, `decision_signals` |
-| `save-source-set`, `follow-source-set` | member (not demo) | Creates or edits a collection or event; a decision follows one | `source_sets`, `source_set_watches`, `source_set_decisions` |
-| `add-catalog-bundle` | member (not demo) | Adds a curated event bundle as an event collection of deduplicated sources | `watches`, `source_sets`, `source_set_watches`, `source_set_decisions` |
+| `save-source-set`, `follow-source-set` | member | Creates or edits a collection or event; a decision follows one | `source_sets`, `source_set_watches`, `source_set_decisions` |
+| `add-catalog-bundle` | member | Adds a curated event bundle as an event collection of deduplicated sources | `watches`, `source_sets`, `source_set_watches`, `source_set_decisions` |
 | `save-context` | admin | Saves the company brief and instructions used by chat | `workspace_context` |
 | `invite` | admin | Adds or removes an editor | `workspace_members` |
 | `oauth-start`, `save-connection`, `disconnect` | admin (Linear: any member) | Connected services and encrypted credentials | `pending_actions`, `connections` |
@@ -94,7 +94,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `preset` | admin | Default chart style | `chart_presets` |
 | `deliver` | member | Sends a report link (Slack, Linear, Notion) or an unpublished chart (Datawrapper) | `deliveries` |
 
-Demo workspaces allow only a small set of these actions, capped at 100 writes per session.
+Demo workspaces allow only `save-preview`, `save-decision`, `choice`, `outcome`, `review-signal`, `review-impact`, `dismiss-update`, `save-source`, `refresh-watch` (the sample source only) and `preset`. These are capped at 100 writes per session (`demoWrites` in `workspace-actions.ts`), and every other action returns 403.
 
 ## 4. Backend modules
 
@@ -105,16 +105,16 @@ Demo workspaces allow only a small set of these actions, capped at 100 writes pe
 | `workspaces/workspace-actions.ts` | Validates and dispatches every workspace action |
 | `workspaces/demo-sessions.ts` | Anonymous sample workspaces, their cookie and write budget |
 | `workspaces/validation-message.ts` | Turns schema errors into field names a person recognizes (“Option 2 · Low extra effect · …”) |
-| `decisions/decision-records.ts` | Decisions, runs (read only; `save-preview` writes them), choices, outcomes, chart presets |
+| `decisions/decision-records.ts` | Decisions, runs (read only; `save-preview` writes them), choices, outcomes, chart preset reads |
 | `decisions/save-preview.ts` | Atomic, idempotent save of an exact preview (decision + run + follows + "Revised after" links) |
-| `decisions/simulate-chat.ts` | One chat turn: sources and company context → model access → admission → provider call → validation → settlement |
+| `decisions/simulate-chat.ts` | One chat turn: model access → sources and company context → admission → provider call → validation → settlement |
 | `decisions/simulate-chat-prompt.ts` | Prompt version, structured-output schema, patch extraction |
 | `decisions/simulate-chat-draft.ts` | Applies validated model patches to the draft |
 | `decisions/forecast-basis.ts` | Provenance: binds citations to stored excerpts, validates numeric support |
 | `decisions/public-research.ts` | Public research fallback (DeepSeek Search/Fetch) and saving what it finds as evidence |
 | `decisions/model-assessment.ts` | `assess()`, the evidence-to-assumptions call used only by the offline `npm run benchmark`; `modelEvidence()` and the private-model allowlist |
 | `decisions/model-connection.ts` | `approvedModel()`: the workspace’s own encrypted model key (BYOK and legacy) |
-| `decisions/saved-reports.ts` | Report view, grants, deliveries |
+| `decisions/saved-reports.ts` | Report view, grants, deliveries, chart preset saves |
 | `decisions/report-export.ts` | The Datawrapper CSV and chart title, worded with `resultLabels` |
 | `models/model-access.ts` | Decides which account serves a request; `aiStatus()` |
 | `models/usage-ledger.ts` | Durable admission, caps, reservations and settlement (`model_requests`) |
@@ -201,7 +201,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | | `credential_mode` (managed/own_key) | Chosen by an admin in Settings → AI |
 | | `daily_turn_limit`, `note`, `updated_by`, `updated_at` | Operator overrides and audit |
 | `demo_sessions` | `token_hash`, `expires_at`, `writes_remaining` | Anonymous sample workspace cookie and write budget |
-| `connections` | `provider`, `owner_id` (null = shared), `external_id`, `label` | One credential per workspace/provider/owner (`connections_identity`) |
+| `connections` | `provider`, `owner_id` (null = shared), `external_id`, `label` | One credential per workspace/provider/owner/external ID (`connections_identity`). JSON and PostgreSQL credentials use their label as the external ID, so a workspace can hold several |
 | | `secret_ciphertext` | AES-GCM encrypted token. Decrypted only by `connectionSecret()` |
 | | `configuration`, `expires_at` | Provider settings (JSON host, Postgres view); OAuth expiry for refresh |
 | `pending_actions` | `token_hash`, `kind`, `payload`, `expires_at` | 15-minute single-use tokens: OAuth state, import previews. Older rows of kind `model-preview` (the retired background estimate) expire in the sweep |
@@ -215,7 +215,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 | | `committed_run_id`, `committed_option_id`, `rationale`, `committed_at`, `review_on` | Latest team choice (history in `decision_choices`) |
 | `evidence_versions` | `source_key`, `content_hash` | Unique per workspace; re-importing identical content returns the same row |
 | | `item` (JSON `EvidenceInput`) | Title, origin, `kind` (internal/market), `coverage` (rows/excerpt/transcript/metadata), `modelAllowed`, `publishedAt`, excerpts with locators |
-| | `watch_id`, `expires_at` | Source watch that produced it; expiry (YouTube metadata after 7 days) |
+| | `watch_id`, `expires_at` | Source watch that produced it; expiry (YouTube Data API items after 7 days; public RSS items do not expire) |
 | `runs` | `input`, `evidence` (snapshots), `seed`, `engine_version`, `result` | A saved simulation, reproducible from its own inputs |
 | | `request_id`, `preview_request_hash` | Idempotency for exact-preview saves |
 | | `prior_run_id`, `status` | Revision chain. New runs are always `complete` |
@@ -267,19 +267,19 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 1. **Browser.** `useChatSession` (`frontend/decisions/chat/`) combines the typed text, the question-card answers and an optional "analyze" instruction (`chatSubmissionMessage()`: one clarification answer is sent as a plain reply; several keep their questions). History comes from `chatHistoryFromTurns()`: each assistant entry ends with the questions its card showed, kept within the 2,000-character cap. It creates a new `clientRequestId`. `DecisionEditor.chat()` posts the draft, revision, bounded history and selected watch IDs to `/api/workspaces/:id/chat`, asking for NDJSON.
 2. **Route.** Checks origin, identity and membership, reads the body with a limit, and validates it with `chatTurnRequest`.
 3. **`simulateChat`:**
+   - `resolveModelAccess()` picks the account.
    - `chatSources()` loads only allowed, reviewed, non-metadata excerpts (updates that are new or dismissed for this decision are excluded; sources followed through a collection count).
    - `getCompanyContext()` adds the company brief and instructions as a labeled, user-provided block.
-   - `resolveModelAccess()` picks the account.
    - `admitRequest()` reserves the turn in `model_requests`.
    - The provider call streams progress and partial reply text.
-   - The output is validated against the schema, citations and provenance. One repair or one public research continuation is allowed.
+   - The output is validated against the schema, citations and provenance. At most one repair and one public research continuation are allowed.
    - `settleRequest()` records usage.
 4. **Browser.** It accepts the turn only if the draft revision still matches. It applies the draft patch and shows the reply, sources and next step. A new question card loses any field that repeats a question this message answered (`withoutAnsweredQuestions()`). Nothing is saved to the database at this point except public research evidence and the usage row.
 
 ### Preview and save a simulation
 1. **Review assumptions** shows readiness from `simulationGaps()` (`src/shared/simulation-flow.ts`).
 2. **Preview simulation** runs `simulate(input, seed)` in the browser (`editor/use-simulation-preview.ts`). Nothing is written.
-3. **Save simulation** posts `save-preview`. The server rechecks evidence eligibility and ownership, recomputes the result with the same seed and engine, and writes `decisions` + `runs` (+ pending `watches`/`watch_targets`) in one transaction, idempotent on `preview_request_hash`.
+3. **Save simulation** posts `save-preview`. The server rechecks evidence eligibility and ownership, recomputes the result with the same seed and engine, and writes `decisions` + `runs` (+ pending `watches`/`watch_targets`) in one transaction. It is idempotent on `request_id`; a different payload under the same `request_id` (`preview_request_hash`) returns 409.
 4. Revisions append a new run; earlier runs never change.
 
 ### Import evidence
@@ -293,7 +293,7 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 3. On an unsaved decision, the dialog stages `{ kind: 'new' | 'existing' | 'set' }` plans in the browser. `save-preview` applies them with the decision and run, under the same host rule.
 
 ### Scheduled refresh
-1. The Railway cron service runs `npm run jobs:run`. `runDueJobs()` sweeps, then selects active sources with `next_refresh_at <= now()` and no held lease.
+1. The Railway cron service runs `npm run jobs:run`. `runDueJobs()` sweeps, then selects up to 40 active, non-sample sources with `next_refresh_at <= now()` and no held lease.
 2. For each source (three at a time), `refreshWatch()` claims the lease, reads the adapter, skips source keys already stored, enriches up to 3 new articles or 2 new episodes, and stores new items in `evidence_versions` with `modelAllowed = analysis_allowed`.
 3. For each decision in `effective_watch_targets`, recent items that match its topics or words insert `decision_signals` (`new`, `match_terms`), ignoring duplicates.
 4. Health is written to `watches` (success fields, or `failure_count` and backoff). Optional triage writes `decision_signals.triage` and one `model_requests` row per call.
@@ -311,7 +311,10 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 
 ### Share or export a saved run
 1. `grant` writes `report_access`. The report page rechecks the grant on every load.
-2. `deliver` writes an idempotent `deliveries` row, then posts a link (Slack, Linear, Notion) or creates an unpublished Datawrapper chart from aggregate CSV (`report-export.ts`: column and title say “Chance of hitting target”).
+2. `deliver` needs at least one active grant (except for Datawrapper). It writes an idempotent `deliveries` row, then sends a report link or creates an unpublished Datawrapper chart from aggregate CSV (`report-export.ts`: column and title say “Chance of hitting target”). The link goes to:
+   - a Slack channel, through the bot, which must have been added to that channel;
+   - a Linear comment, under the connected user;
+   - a block appended to a Notion page.
 
 ### Check AI availability
 `aiStatus()` returns the resolved account plus today’s turns from `model_requests`. The composer line loads it in the browser (`useAiStatus()` → `GET /ai-status`, refreshed after each turn); Settings → AI calls it on the server when the page renders.

@@ -1,9 +1,9 @@
 /**
  * The only place that knows provider URLs and how credentials are attached.
  *
- * Every model caller (chat, public research, background assessment) builds its
- * requests through these helpers. A future credential broker can replace this
- * module without touching business logic.
+ * Every model caller (chat, public research, source triage, the offline
+ * benchmark) builds its requests through these helpers. A future credential
+ * broker can replace this module without touching business logic.
  */
 import type { ModelProvider } from '../../shared/model-catalog';
 

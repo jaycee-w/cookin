@@ -1,6 +1,6 @@
 # Evidence, Forecasts and Traceability
 
-Updated November 28, 2026. The current contract for every release since Phase 3. Conversation/mode details live in the [conversation architecture](simulate-language-plan.md); release status lives in the [README](../README.md#deployment-and-verification).
+Updated November 30, 2026. The current contract for every release since Phase 3. Conversation/mode details live in the [conversation architecture](simulate-language-plan.md); release status lives in the [README](../README.md#deployment-and-verification).
 
 ## What Cookin’ predicts
 
@@ -41,7 +41,7 @@ Local files are parsed on the device. The user previews and saves selected excer
 
 Selected attachment text and eligible reviewed source-update excerpts are sent with chat to the AI model serving the workspace (Cookin’s managed account or the workspace’s own key). Each file’s **Allow AI to read** permission applies to company and public material; a source may grant it to its new items, but review still gates use. When a source is imported again, the box starts from its current setting, and the choice made in that import applies, even when the content is unchanged. Files the AI can’t read, new or dismissed updates and headline-only items do not enter chat context. Source removal/revocation also excludes previously cited turns. Membership, ownership and eligibility are checked before the provider request.
 
-The inline data-use note and expanded explanation describe these behaviors. There is no first-send modal or cookie banner representing analysis permission. Do not promise zero provider retention, no training or exclusive use without verified policy. The separate background estimator retains its private-model quality/account gate; chat does not require that additional switch.
+The inline data-use note and expanded explanation describe these behaviors. There is no first-send modal or cookie banner representing analysis permission. Do not promise zero provider retention, no training or exclusive use without verified policy. Chat uses only each item’s **Allow AI to read** permission. The private-model approval (`workspaces.private_model_approved`) governed the background estimator retired in Phase 7, and no model call reads it now.
 
 Shared reports omit raw excerpts, quoted chat statements and internal findings. Detailed trace views remain workspace restricted. A source citation enables review, not a guarantee that a conclusion is true. User confirmation does not convert a model estimate into a source observation.
 
@@ -59,4 +59,4 @@ Provenance is stored in the existing JSON draft/run snapshots; there is no indep
 
 Saved runs freeze source snapshots, their original classifications, seed and result. Legacy forecasts remain readable and disclose missing detailed provenance. Private provenance stays marked for report redaction. Model account, usage and prompt metadata remain distinct from a manual scenario.
 
-Verification separates deterministic checks, live semantic evaluation and hosted acceptance. Source-reference checks alone cannot detect every misread observation or invalid causal assumption. Synthetic unit cases and the fictional Cedar Bags workflow do not establish real-company prediction quality. Background private estimation retains the recorded 18/20 usability and zero-fabrication acceptance threshold; no current private-data pass is claimed. See [README](../README.md#deployment-and-verification) for exact release evidence and remaining boundaries.
+Verification separates deterministic checks, live semantic evaluation and hosted acceptance. Source-reference checks alone cannot detect every misread observation or invalid causal assumption. Synthetic unit cases and the fictional Cedar Bags workflow do not establish real-company prediction quality. The offline `npm run benchmark` (`assess()`) keeps the recorded 18/20 usability and zero-fabrication threshold for adding a model to the `COOKIN_PRIVATE_MODELS` allowlist; no current private-data pass is claimed. See [README](../README.md#deployment-and-verification) for exact release evidence and remaining boundaries.
