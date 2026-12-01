@@ -106,6 +106,14 @@ try {
   assert.equal(evidence.response.status, 200, JSON.stringify(evidence.body));
   assert.equal((await action({ action: 'save-source', input: source })).body.id, evidence.body.id);
   assert.equal((await action({ action: 'evidence-approval', id: evidence.body.id, allowed: true })).response.status, 200);
+  // Re-importing unchanged content applies that import's "Allow AI to read" choice, both ways.
+  const permission = async (sourceKey: string) => (await action({ action: 'evidence-permission', sourceKey })).body.allowed;
+  assert.equal(await permission(source.sourceKey), true);
+  assert.equal(await permission('smoke:never-imported-' + marker), false);
+  const revoked = await action({ action: 'save-source', input: { ...source, modelAllowed: false } });
+  assert.deepEqual([revoked.body.id, revoked.body.modelAllowed, await permission(source.sourceKey)], [evidence.body.id, false, false]);
+  const granted = await action({ action: 'save-source', input: { ...source, modelAllowed: true } });
+  assert.deepEqual([granted.body.id, granted.body.modelAllowed, await permission(source.sourceKey)], [evidence.body.id, true, true]);
 
   const choice = await action({ action: 'choice', requestId: randomUUID(), decision: decision.id, run: first.id,
     option: decision.draft.options[2].id, rationale: 'The team reserved scheduled exports for Enterprise.' });

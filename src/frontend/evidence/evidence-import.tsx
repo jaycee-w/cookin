@@ -13,6 +13,12 @@ import { AI_PERMISSION } from '@/frontend/common/result-copy';
 type ImportMethod = 'file' | 'text' | 'web' | 'linear' | 'notion';
 type Preview = { item: EvidenceInput; token?: string };
 
+/** The source key a save uses: without a server preview token, an HTTPS origin names the source. */
+function savedSourceKey(preview: Preview) {
+  const origin = preview.item.origin.trim();
+  return !preview.token && origin.startsWith('https://') ? origin : preview.item.sourceKey;
+}
+
 export function ImportPanel({ workspace, connections, slack, hosts, demo, source, onSaved }: {
   workspace: string; connections: Pick<Connection, 'id' | 'label' | 'provider'>[]; slack?: string; hosts: string[]; demo: boolean; source?: Pick<Evidence, 'title' | 'origin' | 'publishedAt'>; onSaved?: (item: Evidence) => void;
 }) {
@@ -30,10 +36,19 @@ export function ImportPanel({ workspace, connections, slack, hosts, demo, source
   const { task, busy, error, notice, setNotice } = useTask();
   const available = connections.filter(item => item.provider === method);
 
-  function show(next: Preview, selected = true) {
-    setPreview(!next.token && source ? { ...next, item: {
+  /**
+   * Shows a preview. Outside the demo, "Allow AI to read" starts from the source's current setting,
+   * so re-importing a source keeps that setting unless the box is changed (the save applies the box).
+   */
+  async function show(next: Preview, selected = true) {
+    let shown: Preview = !next.token && source ? { ...next, item: {
       ...next.item, origin: source.origin, publishedAt: source.publishedAt, kind: 'market',
-    } } : next);
+    } } : next;
+    if (!demo) {
+      const current = await workspaceRequest<{ allowed: boolean }>(workspace, { action: 'evidence-permission', sourceKey: savedSourceKey(shown) });
+      shown = { ...shown, item: { ...shown.item, modelAllowed: current.allowed } };
+    }
+    setPreview(shown);
     setSelection(selected ? next.item.excerpts.map((_, index) => index) : []);
   }
 
@@ -48,7 +63,7 @@ export function ImportPanel({ workspace, connections, slack, hosts, demo, source
     if (method === 'file') {
       if (!file) throw new Error('Choose a file first.');
       const result = await parseLocalFile(file);
-      show({ item: result.item });
+      await show({ item: result.item });
       setScanPages(result.scanned);
       if (result.truncated) setNotice('This preview contains the first supported rows or pages. Split the file to import a later section.');
       return;
@@ -56,13 +71,13 @@ export function ImportPanel({ workspace, connections, slack, hosts, demo, source
     if (method === 'text') {
       const excerpts = textExcerpts(locator, 'Pasted notes');
       if (!excerpts.length) throw new Error('Add text to your source.');
-      show({ item: {
+      await show({ item: {
         title, excerpts, kind: 'internal', coverage: 'excerpt', origin: 'Pasted notes',
         sourceKey: 'text:' + title.toLowerCase(), modelAllowed: false,
       } });
       return;
     }
-    show(await workspaceRequest<Preview>(workspace, { action: 'preview-source', provider: method, locator, connection: connection || undefined }));
+    await show(await workspaceRequest<Preview>(workspace, { action: 'preview-source', provider: method, locator, connection: connection || undefined }));
   }
 
   return <section className="panel stack">
@@ -104,7 +119,7 @@ export function ImportPanel({ workspace, connections, slack, hosts, demo, source
         setScanPages([]); setSelectedPages([]);
         const sample = new File(['Segment,Observation\nPro,12 of 20 pilot accounts ran Advanced Reports\nEnterprise,5 of 8 pilot accounts used scheduled exports'], 'Pilot usage.csv', { type: 'text/csv' });
         const result = await parseLocalFile(sample);
-        show({ item: result.item });
+        await show({ item: result.item });
       })}>Preview a sample CSV</button></div>}
       {!demo && <p className="caption">For Slack, start from the Import to Cookin’ message shortcut.</p>}
     </form>
@@ -117,7 +132,7 @@ export function ImportPanel({ workspace, connections, slack, hosts, demo, source
       <div><button className="button outline small" disabled={busy || !selectedPages.length} onClick={() => void task(async () => {
         const parsed = await parseLocalFile(file!, { pages: selectedPages, ocr: true });
         if (!parsed.item.excerpts.length) throw new Error('OCR could not read the selected pages.');
-        show({ item: { ...parsed.item, excerpts: [...(preview?.item.excerpts ?? []), ...parsed.item.excerpts].slice(0, 75) } });
+        await show({ item: { ...parsed.item, excerpts: [...(preview?.item.excerpts ?? []), ...parsed.item.excerpts].slice(0, 75) } });
         setScanPages(scanPages.filter(page => !selectedPages.includes(page) || parsed.scanned.includes(page)));
         setSelectedPages([]);
       })}>Read selected pages</button></div>
@@ -137,8 +152,7 @@ export function ImportPanel({ workspace, connections, slack, hosts, demo, source
         }
         const item = await workspaceRequest<Evidence>(workspace, { action: 'save-source', previewToken: preview.token,
           input: {
-            ...preview.item, origin, publishedAt,
-            sourceKey: !preview.token && origin.startsWith('https://') ? origin : preview.item.sourceKey,
+            ...preview.item, origin, publishedAt, sourceKey: savedSourceKey(preview),
             excerpts: preview.item.excerpts.filter((_, index) => selection.includes(index)),
           } });
         onSaved?.(item);

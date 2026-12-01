@@ -46,7 +46,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `/workspace` | Lists my workspaces; creates a workspace | `workspace_members`, `workspaces` | `frontend/workspaces/workspace-create.tsx` |
 | `/workspace/:id` | Decisions (the library) and "Needs a review" (new updates, due reviews) | `listDecisions()` | page file |
 | `/workspace/:id/decisions/:decision` (`new` for a fresh one; `?review=<evidence>` opens chat about an update; `new?reuse=<decision>&run=<run>` starts from a saved run) | The decision workspace: workflow bar (Draft → Preview → Saved), chat, context rail (Brief · Evidence · Updates), draft, review, preview, save, export, Add sources, team choice, outcome | `findDecision`, `listEvidence`, `listRuns`, `listUpdates`, `listSources`, `listSourceSets`, `workspaceHosts`, `listChoices`, `listOutcomes`, `getPreset`, `connectionList` | `frontend/decisions/decision-editor.tsx` (with `editor/*`) + `simulate-conversation.tsx` (with `chat/*`); `frontend/sources/decision-sources.tsx`, `updates-list.tsx` |
-| `/workspace/:id/sources` | Tabs: Updates (inbox) · Sources (cards, Add source, collections) · Files (import, evidence library) · Company context | `listUpdates`, `listSources`, `listSourceSets`, `getCompanyContext`, `workspaceHosts`, `listEvidence`, `listDecisions`, `connectionList` | `frontend/sources/*`, `frontend/evidence/evidence-import.tsx` |
+| `/workspace/:id/sources` (`#<tab>` opens a tab; `?slack=<token>` loads a Slack import preview and opens Files) | Tabs: Updates (inbox) · Sources (cards, Add source, collections) · Files (import, evidence library) · Company context | `listUpdates`, `listSources`, `listSourceSets`, `getCompanyContext`, `workspaceHosts`, `listEvidence`, `listDecisions`, `connectionList` | `frontend/sources/*`, `frontend/evidence/evidence-import.tsx` |
 | `/workspace/:id/settings` | AI (provider and allowance, BYOK); members; connected services; exports; chart defaults | `aiStatus`, `workspaceAiAccess`, `connectionList`, members, `getPreset` | `frontend/workspaces/workspace-settings.tsx` |
 | `/reports/:run` | Read-only shared report for a saved run (per-run grants) | `findReport`, `reportView` | page file + `simulation-chart.tsx` |
 
@@ -61,7 +61,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `/api/workspaces/:id/ai-status` | GET | `aiStatus` | Who provides AI and today’s remaining allowance |
 | `/api/demo/session` | POST | `startDemo` | Anonymous sample workspace and cookie |
 | `/api/connect/:provider` | GET | `integrationCallback` | Slack, Linear and Notion OAuth callback |
-| `/api/slack` | POST | `handleSlack` | Slack message shortcut, "Import to Cookin’" |
+| `/api/slack` | POST | `handleSlack` | Slack message shortcut, "Import to Cookin’". Channel messages only: in a DM or group DM it opens a notice saying so |
 
 **Every mutation** checks four things: an exact `Origin`, identity, membership, and the role required by the action. Bodies are read with a byte limit (`backend/infrastructure/bounded-body.ts`). A validation error names the field in plain words (`backend/workspaces/validation-message.ts`), never a schema path.
 
@@ -78,6 +78,7 @@ Every workspace page calls `pageWorkspace()` (`src/backend/workspaces/page-acces
 | `dismiss-update` | member | Dismisses a new or reviewed update for one decision; nothing else changes | `decision_signals` |
 | `preview-source`, `save-source` | member | Previews and saves evidence from a file, text, web, Linear, Notion or Slack | `pending_actions`, `evidence_versions` |
 | `evidence-approval` | member | Toggles "Allow AI to read" on one evidence item | `evidence_versions` (`item.modelAllowed`) |
+| `evidence-permission` | member | Reads a source’s current "Allow AI to read" setting (latest live version; off if none), which an import preview starts from | `evidence_versions` (read) |
 | `detect-source` | member (not demo) | Paste a link: works out the source type, feed URL, title, coverage and host status. Saves nothing | none |
 | `save-watch` | member (not demo) | Creates or edits a source and its decision and collection links. Host rule: an admin admits a new host; editors use admitted, global or catalog hosts. A locator the workspace already follows is reused | `watches`, `watch_targets`, `source_set_watches`, `workspace_source_hosts` |
 | `follow-watch` | member | Links an existing source to a decision | `watch_targets` |
@@ -282,8 +283,8 @@ PostgreSQL, one schema. JSON columns hold validated snapshots; there is no separ
 4. Revisions append a new run; earlier runs never change.
 
 ### Import evidence
-1. Files are parsed in the browser (`frontend/evidence/file-parser.ts`). Web, Linear and Notion previews go through `preview-source` (stored in `pending_actions`).
-2. The user selects excerpts and the AI permission, then `save-source` writes an `evidence_versions` row (deduplicated by content hash).
+1. Files are parsed in the browser (`frontend/evidence/file-parser.ts`). Web, Linear and Notion previews go through `preview-source` (stored in `pending_actions`). A Slack shortcut stores its message as a `slack-import` pending action and links to `/sources?slack=<token>`.
+2. The preview’s **Allow AI to read** box starts from the source’s current setting (`evidence-permission`). The user selects excerpts and the box, then `save-source` writes an `evidence_versions` row, deduplicated by content hash. Unchanged content returns the earlier version, and the box’s value is applied to it.
 3. Attaching an item to a decision adds its ID to `draft.evidenceIds`. It reaches the model only if `modelAllowed` is set.
 
 ### Add a source

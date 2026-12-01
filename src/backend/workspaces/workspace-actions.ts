@@ -31,6 +31,7 @@ const actionSchema = z.discriminatedUnion('action', [
   xAction('dismiss-update', { decision: id, evidence: id }),
   xAction('preview-source', { provider: z.enum(['web', 'linear', 'notion', 'slack']), locator: z.string().trim().min(1).max(700), connection: id.optional() }),
   xAction('evidence-approval', { id, allowed: z.boolean() }),
+  xAction('evidence-permission', { sourceKey: z.string().min(1).max(700) }),
   xAction('save-source', { input: evidenceInput, previewToken: token.optional() }),
   xAction('detect-source', { url: z.string().trim().min(8).max(600) }),
   xAction('save-watch', { input: watchInput, id: id.optional() }),
@@ -124,6 +125,15 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
       if (!updated) throw new CookinError('Evidence not found.', 404);
       return { ok: true };
     }
+    case 'evidence-permission': {
+      // The source's current "Allow AI to read" setting, so an import preview starts from it.
+      const latest = await first<{ allowed: boolean }>(
+        "SELECT (item->>'modelAllowed')::boolean AS allowed FROM evidence_versions WHERE workspace_id=$1 AND source_key=$2 " +
+        'AND (expires_at IS NULL OR expires_at>now()) ORDER BY imported_at DESC LIMIT 1',
+        [ws, action.sourceKey],
+      );
+      return { allowed: latest?.allowed ?? false };
+    }
     case 'save-source': {
       return transaction(async client => {
         const { input, previewToken } = action;
@@ -137,7 +147,12 @@ export async function workspaceAction(workspace: Workspace, user: Identity, body
             throw new CookinError('This preview expired or the source identity changed. Preview it again.');
           }
         }
-        return storeEvidence(client, ws, workspace.demo ? { ...input, modelAllowed: false } : input);
+        const saved = await storeEvidence(client, ws, workspace.demo ? { ...input, modelAllowed: false } : input);
+        // Unchanged content returns the earlier version; this import's "Allow AI to read" choice still applies.
+        if (workspace.demo || saved.coverage === 'metadata' || saved.modelAllowed === input.modelAllowed) return saved;
+        await client.query("UPDATE evidence_versions SET item=jsonb_set(item,'{modelAllowed}',to_jsonb($3::boolean)) WHERE workspace_id=$1 AND id=$2",
+          [ws, saved.id, input.modelAllowed]);
+        return { ...saved, modelAllowed: input.modelAllowed };
       });
     }
     case 'detect-source':

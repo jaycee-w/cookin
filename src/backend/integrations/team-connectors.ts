@@ -229,13 +229,37 @@ export async function deliverIntegration(provider: OAuthProvider, connection: Co
   return { id: result.results[0]?.id };
 }
 
+/** The "Import to Cookin’" message shortcut. Any conversation parses; only channel messages import. */
 const slackAction = z.object({
   type: z.literal('message_action'), callback_id: z.literal('cookin_import_message'),
   team: z.object({ id: z.string(), domain: z.string().regex(/^[a-z0-9-]+$/) }),
-  channel: z.object({ id: z.string().regex(/^[CG][A-Z0-9]+$/) }),
+  channel: z.object({ id: z.string().regex(/^[A-Z0-9]+$/), name: z.string().optional() }),
   message: z.object({ text: z.string().trim().min(1), ts: z.string().regex(/^\d+\.\d+$/) }),
   trigger_id: z.string().max(300),
 });
+
+export const SLACK_CHANNEL_ONLY = 'Import to Cookin’ works on channel messages only. Post the message in a channel and run ' +
+  'the shortcut there, or paste it into Cookin’ as Pasted text.';
+
+/**
+ * Direct and group messages are private conversations, so they never enter a team workspace.
+ * Public and private channels have C or G IDs; Slack names DMs "directmessage" and group DMs "mpdm-…".
+ */
+export function isChannelMessage(channel: { id: string; name?: string }) {
+  return /^[CG]/.test(channel.id) && channel.name !== 'directmessage' && !channel.name?.startsWith('mpdm-');
+}
+
+/** Opens a Cookin’ modal in Slack with one mrkdwn section. */
+async function openSlackModal(connection: Connection, triggerId: string, text: string) {
+  await providerFetch('https://slack.com/api/views.open', {
+    method: 'POST', headers: { ...jsonHeaders, Authorization: 'Bearer ' + connectionSecret(connection).token },
+    body: JSON.stringify({ trigger_id: triggerId, view: {
+      type: 'modal', title: { type: 'plain_text', text: 'Import to Cookin’' },
+      close: { type: 'plain_text', text: 'Close' },
+      blocks: [{ type: 'section', text: { type: 'mrkdwn', text } }],
+    } }),
+  });
+}
 
 export async function handleSlack(request: Request, after: (job: () => Promise<void>) => void) {
   const signing = process.env.SLACK_SIGNING_SECRET;
@@ -250,6 +274,10 @@ export async function handleSlack(request: Request, after: (job: () => Promise<v
   const payload = data.data;
   const connection = await first<Connection>('SELECT * FROM connections WHERE provider=\'slack\' AND external_id=$1', [payload.team.id]);
   if (!connection) return new Response(null, { status: 404 });
+  if (!isChannelMessage(payload.channel)) {
+    after(() => openSlackModal(connection, payload.trigger_id, SLACK_CHANNEL_ONLY));
+    return new Response(null, { status: 200 });
+  }
   const origin = 'https://' + payload.team.domain + '.slack.com/archives/' + payload.channel.id + '/p' + payload.message.ts.replace('.', '');
   const info: EvidenceInput = {
     title: 'Slack message', origin, sourceKey: origin, kind: 'internal', coverage: 'excerpt', modelAllowed: false,
@@ -258,14 +286,7 @@ export async function handleSlack(request: Request, after: (job: () => Promise<v
   after(async () => {
     const token = await pendingAction(connection.workspace_id, 'slack-import', info);
     const href = appOrigin() + '/sign-in?next=' + encodeURIComponent('/workspace/' + connection.workspace_id + '/sources?slack=' + token);
-    await providerFetch('https://slack.com/api/views.open', {
-      method: 'POST', headers: { ...jsonHeaders, Authorization: 'Bearer ' + connectionSecret(connection).token },
-      body: JSON.stringify({ trigger_id: payload.trigger_id, view: {
-        type: 'modal', title: { type: 'plain_text', text: 'Import to Cookin’' },
-        close: { type: 'plain_text', text: 'Close' },
-        blocks: [{ type: 'section', text: { type: 'mrkdwn', text: '<' + href + '|Review the selected message in Cookin’>' } }],
-      } }),
-    });
+    await openSlackModal(connection, payload.trigger_id, '<' + href + '|Review the selected message in Cookin’>');
   });
   return new Response(null, { status: 200 });
 }

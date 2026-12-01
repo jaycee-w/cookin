@@ -23,11 +23,11 @@ export default async function SourcesPage({ params, searchParams }: {
     connectionList(workspace.id, user.id), listDecisions(workspace.id), listEvidence(workspace.id), listSources(workspace.id),
     listSourceSets(workspace.id), listUpdates(workspace.id, { limit: 80 }), getCompanyContext(workspace.id), workspaceHosts(workspace.id),
   ]);
-  const slack = (await searchParams).slack;
+  const slack = workspace.demo ? undefined : (await searchParams).slack;
   const admin = workspace.role === 'admin' && !workspace.demo;
   const decisionOptions = decisions.map(item => ({ id: item.id, title: item.draft.question }));
   const files = <div className="stack">
-    <ImportPanel workspace={workspace.id} connections={connections} slack={workspace.demo ? undefined : slack} hosts={[...allowedHosts(), ...hosts]} demo={workspace.demo} />
+    <ImportPanel workspace={workspace.id} connections={connections} slack={slack} hosts={[...allowedHosts(), ...hosts]} demo={workspace.demo} />
     <section className="panel stack"><h2>Evidence library</h2>
       {evidence.length ? evidence.map(item => <details className="evidence-box library-item" key={item.id}>
         <summary>{item.title} <span className="inline-label">{item.kind} · {item.coverage === 'metadata' ? 'Headline only' : item.coverage}{item.modelAllowed ? ' · AI can read' : ''}</span></summary>
@@ -43,7 +43,7 @@ export default async function SourcesPage({ params, searchParams }: {
   return <>
     <div className="page-intro"><p className="eyebrow">{workspace.name}</p><h1>Sources</h1>
       <p>Follow the sources that could change a decision. New items arrive as updates; reviewed updates become evidence.</p></div>
-    <SourcesTabs tabs={[
+    <SourcesTabs initial={slack ? 'files' : undefined} tabs={[
       { id: 'updates', label: 'Updates', urgent: true, count: updates.filter(update => update.status === 'new').length, content: <section className="panel stack">
         <h2>Updates</h2>
         <p className="caption">New items from your sources that match a decision. Review one to see whether an assumption should change.</p>
