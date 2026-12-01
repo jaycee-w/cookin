@@ -155,11 +155,11 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Deployment and verification
 
-**Live (checked December 1, 2026, 15:15 PST):**
+**Live (checked December 1, 2026, 15:15–15:21 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
-| `cookin-app` | `4a85d693-0288-4861-9a2f-85188a341f52`, December 1, 15:12 PST | Release `phase8-2026-12-01` (`main` at `e74d069`), prompt `simulate-chat-33`. The `sourceSha256` `1bc17b99…d88d3f` at the product domain matches the local marker; `/` and `/demo` return 200 |
+| `cookin-app` | `4a85d693-0288-4861-9a2f-85188a341f52`, December 1, 15:12 PST | Release `phase8-2026-12-01` (`main` at `e74d069`), prompt `simulate-chat-33`. The `sourceSha256` `1bc17b99…d88d3f` at the product domain matches the local marker; `/` and `/demo` return 200; the sample and a signed-in team workflow pass (below) |
 | `cookin-jobs` | `ce1c60b1-8f62-40cd-9f51-928b130f4f1d`, December 1, 15:13 PST | The same source (`main` at `e74d069`) |
 
 **Releases.** Each is a superset of the one before.
@@ -239,7 +239,8 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
     Each link opens the shared report at `https://app.usecookin.com/reports/…`. Screenshots are in `.local/phase7-evidence/2026-11-30-*.jpg`.
 
 - **Phase 8** (December 1, `phase8-2026-12-01`, fictional data):
-  - sample, 15:15–15:17 PST: `/demo` → **Open the sample workspace** → the Fieldwork update is already on the decision page (no **Check now**) → **Review impact** → **Load suggestions into draft** → preview (Move to Enterprise 53% → 20%, the other options 0 pp) → save → reload shows **Revised after: Fieldwork adds reporting to its mid-tier plan (Fieldwork release notes)**, two saved runs and the **Source impact** entry.
+  - sample, 15:15–15:17 PST: `/demo` → **Open the sample workspace** → the Fieldwork update is already on the decision page (no **Check now**) → **Review impact** → **Load suggestions into draft** → preview (Move to Enterprise 53% → 20%, the other options 0 pp) → save → reload shows **Revised after: Fieldwork adds reporting to its mid-tier plan (Fieldwork release notes)**, two saved runs and the **Source impact** entry;
+  - signed in with Google, QA workspace “Cookin Staging QA” (follows the catalog source SaaStr), 15:18–15:21 PST: the decision page’s **Source updates** card listed 4 new SaaStr updates and **Source impact** showed two earlier revisions → **Check now** “SaaStr · 10 items read (3 new) · 9 updates for this decision” → **Review impact** on “What’s Hot in B2B? Adtech…” → the team panel’s guidance → preview anyway (“No assumption changed”, compared with the run of 22:08 UTC) → save → reload shows **Revised after: What’s Hot in B2B? Adtech. Yes, Adtech. (SaaStr)**, and the run list grew from 3 to 4. No model turn was used (Phase 7 had verified the Thinking step online). Then, on the fictional Cedar Bags decision, **Add sources** → follow SaaStr → the first check reported “SaaStr · 10 items read · 4 updates for this decision”: items already captured reached the newly linked decision at once.
 
 **Accepted locally** (disposable databases, fictional inputs):
 - **Phase 4.** Tests and the HTTP smoke test pass, covering:
