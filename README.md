@@ -9,7 +9,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 5. Followed sources bring in updates; reviewing one can lead to a revised run that records why it changed.
 6. The team can record what actually happened.
 
-**Stage (November 28, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
+**Stage (November 30, 2026):** a working alpha at [app.usecookin.com](https://app.usecookin.com), ready for design-partner pilots. The customer segment, repeat usage and willingness to pay are still untested hypotheses.
 
 | Phase | State |
 | --- | --- |
@@ -17,7 +17,7 @@ Cookin’ is a decision workspace for product leads at 51–1,000-person B2B Saa
 | 4 · [Source monitoring](docs/source-monitoring.md) | Live; scheduled refresh every 30 minutes |
 | 5 · [Managed AI](docs/managed-model-access.md) | Live; online chat-to-save acceptance passed |
 | 6 · UI redesign and landing page | Live (`phase6-2026-11-28`); signed-in chat-to-save passed online |
-| 7 · Cleanup | Netlify path and the legacy background estimate removed; demo **Review impact** records **Revised after**; prompt `simulate-chat-33` (release in **Deployment and verification**) |
+| 7 · Cleanup | Netlify path and the legacy background estimate removed; demo **Review impact** records **Revised after**; prompt `simulate-chat-33`; Slack, Linear and Notion connect and import on the product domain (release in **Deployment and verification**) |
 
 ## Use the product
 
@@ -75,7 +75,7 @@ COOKIN_SIMULATE_CHAT=1 npm run dev:local
 
 ```sh
 npm run check     # TypeScript
-npm test          # deterministic tests (100)
+npm test          # deterministic tests (102)
 npm run build     # production build
 npm run smoke     # HTTP regression; needs the local server and its disposable database
 COOKIN_LOCAL_DEV=1 DATABASE_URL=postgresql://postgres@127.0.0.1:55433/postgres npm run jobs:run   # one scheduled pass
@@ -151,12 +151,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Deployment and verification
 
-**Live (checked November 28, 2026, 23:30 PST):**
+**Live (checked November 30, 2026, 16:50 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
-| `cookin-app` | `5ce88757-e21a-48d5-89f7-e5d3354d39c6`, 23:13 PST | Release `phase7-2026-11-28` (`main` at `4d20db6`), prompt `simulate-chat-33`. The `sourceSha256` `f15c63f1…9398` at the product domain matches the local marker; `/` and `/demo` return 200 |
-| `cookin-jobs` | `d02eddfe-3609-4580-86fe-671464150524`, 23:15 PST | The same source (`main` at `4d20db6`). Its 23:32 PST run exited cleanly (`due=0 failed=0`), with the new summary (no `stuckRuns` field) |
+| `cookin-app` | `78ef216d-1eb4-4827-9b0b-baf208e43e33`, November 30, 16:46 PST | Release `phase7-2026-11-30` (`main` at `9b34957`), prompt `simulate-chat-33`. The `sourceSha256` `1a3921e1…7555` at the product domain matches the local marker; `/` and `/demo` return 200 |
+| `cookin-jobs` | `c9b43569-2434-45e1-a607-dc90d84fc128`, November 30, 16:46 PST | The same source (`main` at `9b34957`). Its 17:02 PST run exited cleanly (`due=0 failed=0`) |
 
 **Releases.** Each is a superset of the one before.
 - **`phase3-2026-11-27-r2`.** A PostgreSQL export was taken before it. No restore drill has been performed.
@@ -176,6 +176,10 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - the repair hint for a user-stated figure mislabeled as reported now names the right kind, so those turns recover instead of failing the draft checks.
 
   No migration; the engine is unchanged.
+- **`phase7-2026-11-30`.** Connector fixes found on the product domain. No migration, no environment change, no prompt change; the engine is unchanged.
+  - A Slack import link (`/sources?slack=…`) opens the **Files** tab.
+  - The Slack shortcut imports channel messages only; in a DM or group DM it shows a notice instead of failing.
+  - Re-importing a source applies that import’s **Allow AI to read** choice, even for unchanged content. The preview box starts from the source’s current setting (new read-only action `evidence-permission`).
 - **`phase7-2026-11-28`.** Cleanup. No migration, no environment change; the engine is unchanged.
   - Removed the Netlify path: `netlify.toml`, `netlify/functions/`, the `AWL_API_KEY` / `COOKIN_JOB_ORIGIN` worker branches (neither was set in Railway) and the `NETLIFY_DB_URL` fallback. **Check now** runs inline, as it already did on Railway. `netlify/database/migrations/` keeps its name and stays authoritative.
   - Dropped `@netlify/async-workloads` and `@netlify/database` (1,624 lockfile packages; no other version changed). The production audit went from 63 advisories to 2 moderate.
@@ -256,6 +260,18 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
   - Imports through the refreshed connections, all saved with **Allow AI to read** off:
     - Linear `USE-5` and Notion `Cookin-test` each previewed one excerpt. Their content was unchanged since November 24, so saving returned the existing evidence rows.
     - The Slack shortcut **Import to Cookin’**, run on a fictional message in `#all-cookin`, opened the dialog. Its link opened the preview on the QA Sources page, and saving added the evidence “Slack message”.
+  - These checks found three issues, fixed in `phase7-2026-11-30` and checked online the same day (16:50 PST):
+    - Before the fix, the Slack link opened Sources on **Updates**, so its preview sat hidden on **Files**. The link now opens **Files** with the preview.
+    - Before the fix, the shortcut returned 400 in a DM, and Slack showed “Sorry, that didn’t work.” Run on the fictional self-DM message, it now opens the notice “Import to Cookin’ works on channel messages only…”.
+    - Before the fix, re-importing unchanged content kept the earlier AI permission. Now the re-import preview of Notion `Cookin-test` starts with **Allow AI to read** ticked, its current setting, and the saved choice applies.
+
+    Screenshots are in `.local/phase7-evidence/2026-11-30-*.jpg`.
+- **`phase7-2026-11-30`** (local acceptance):
+  - check, 102 tests and build pass; `npm run smoke` passes against a fresh `COOKIN_LOCAL_DATABASE_DIR`. The smoke test now revokes and grants **Allow AI to read** by re-importing unchanged content;
+  - `slack-shortcut.test.ts` sends signed DM and channel requests to `handleSlack`;
+  - browser:
+    - `/sources?slack=…` opens **Files**, and `#context` still opens **Company context**;
+    - a fictional pasted note imported with AI allowed, re-imported (the box starts ticked) and unticked, then previewed again (the box starts unticked) stays one library entry.
 
 **Not verified on the product domain:**
 - Sharing a report to Slack or Linear through the refreshed connections.
@@ -264,9 +280,6 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 - Optional source triage, which is off.
 
 **Known issues:**
-- **The Slack import link opens the wrong Sources tab.** The dialog’s link goes to `/sources?slack=…`. `sources-tabs.tsx` picks the starting tab only from the URL hash, so the page opens on **Updates** while the Slack preview waits on **Files**.
-- **The Slack shortcut fails in direct messages.** `handleSlack` accepts only channel IDs that start with C or G, so a DM (D…) returns 400 and Slack shows “Sorry, that didn’t work.” Seen twice in the HTTP logs on November 30.
-- **Re-importing unchanged content keeps the earlier AI permission.** `storeEvidence` deduplicates on content without `modelAllowed`. Re-importing Notion `Cookin-test` with the box unticked kept its earlier “AI can read”. The library shows the label, and the permission can be changed there.
 - Instant can still re-ask after “not sure” (2 of 9 local runs with `simulate-chat-33`, down from 6 of 8). The browser’s word-for-word card filter is the only deterministic safeguard.
 - A flat trend assumed after “not sure” was seen once online in r2 but not reproduced locally (0 of 17 runs). Version 33 forbids it explicitly; **Review assumptions** would show the value.
 - `npm audit --omit=dev` reports 2 moderate advisories (`exceljs` → `uuid`), none high or critical. The only offered fix downgrades `exceljs` to 3.4.0.
@@ -275,7 +288,6 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Next
 
-1. Open the **Files** tab when the Sources page has `?slack=`. Decide whether the Slack shortcut should accept DMs or reply with a clear “use a channel message” notice.
-2. Share a report to Slack or Linear on the product domain. Sharing posts a message, so agree on the destination first.
-3. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
-4. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
+1. Share a report to Slack or Linear on the product domain. Sharing posts a message, so agree on the destination first.
+2. Watch `cookin-jobs` runs for a week before claiming reliable monitoring (pilot target: at least 95% successful scheduled checks).
+3. Optional polish, to agree first: the decision page’s chat header in a very narrow pane; renaming `docs/*-plan.md`, which now hold current contracts.
