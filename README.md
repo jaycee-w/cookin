@@ -155,12 +155,12 @@ The product domain serves the **cookin-app** service in Railway project `5a7ef32
 
 ## Deployment and verification
 
-**Live (checked December 1, 2026, 15:31–15:36 PST):**
+**Live (checked December 1, 2026, 15:31–16:23 PST):**
 
 | Service | Deployment | Source |
 | --- | --- | --- |
 | `cookin-app` | `460eb01e-80ca-4703-8bb1-51164e177750`, December 1, 15:29 PST | Release `phase8-2026-12-01-r2` (`main` at `ed1780a`), prompt `simulate-chat-33`. The `sourceSha256` `20bf7012…2fd4b5` at the product domain matches the local marker; `/` and `/demo` return 200; the landing page serves **Pricing** and a signed-in workflow passes (below) |
-| `cookin-jobs` | `7f3bd5d7-5221-4bf0-af80-7e7caa3bfdca`, December 1, 15:30 PST | The same source (`main` at `ed1780a`). The last run on the previous deployment (15:30 PST) exited cleanly; the first scheduled run on this one (16:00 PST) was not yet observed when this was written |
+| `cookin-jobs` | `7f3bd5d7-5221-4bf0-af80-7e7caa3bfdca`, December 1, 15:30 PST | The same source (`main` at `ed1780a`). Its first scheduled run (16:01 PST) exited cleanly in 2 s (`due=0 refreshed=0 failed=0`) |
 
 **Releases.** Each is a superset of the one before.
 - **`phase3-2026-11-27-r2`.** A PostgreSQL export was taken before it. No restore drill has been performed.
